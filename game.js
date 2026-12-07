@@ -37,7 +37,7 @@
     },
     3: {
       title: 'The Veil Archives',
-      description: 'Outrun the roaming shades and slipping gates to find five flames.',
+      description: 'Plan fuel-smart routes between five flame checkpoints.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -47,9 +47,9 @@
         { column: 17, row: 11 },
         { column: 19, row: 3 }
       ],
-      maxFuel: 68,
-      startingFuel: 42,
-      flameFuelBonus: 16
+      maxFuel: 24,
+      startingFuel: 16,
+      flameFuelBonus: 5
     }
   };
   const SHIFTING_WALL_CONFIGS = [
@@ -92,6 +92,9 @@
   const LEVEL_TWO_TIME_LIMIT = 180;
   const LOW_FUEL_WARNING_SECONDS = 18;
   const CRITICAL_FUEL_SECONDS = 8;
+  const LEVEL_THREE_LOW_FUEL_WARNING_SECONDS = 12;
+  const LEVEL_THREE_CRITICAL_FUEL_SECONDS = 5;
+  const LEVEL_THREE_CHECKPOINT_FUEL = 14;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -115,6 +118,7 @@
   const shiftingWalls = [];
   const movingHazards = [];
   const exit = { x: 0, y: 0 };
+  const checkpoint = { x: 0, y: 0, flameIndex: 0 };
   const player = {
     x: 2 * TILE,
     y: 11.5 * TILE,
@@ -393,6 +397,9 @@
     exit.y = level.exit.y;
     player.x = level.start.x;
     player.y = level.start.y;
+    checkpoint.x = player.x;
+    checkpoint.y = player.y;
+    checkpoint.flameIndex = 0;
     player.moving = false;
     player.running = false;
     player.facingLeft = false;
@@ -420,6 +427,23 @@
       state = 'playing';
       lastFrame = 0;
     }
+  }
+
+  function respawnAtCheckpoint() {
+    player.x = checkpoint.x;
+    player.y = checkpoint.y;
+    player.moving = false;
+    player.running = false;
+    player.facingLeft = false;
+    candleFuel = checkpoint.flameIndex > 0
+      ? LEVEL_THREE_CHECKPOINT_FUEL
+      : startingCandleFuel;
+    state = 'playing';
+    keysDown.clear();
+    message = checkpoint.flameIndex > 0
+      ? `CHECKPOINT · FLAME ${checkpoint.flameIndex}/${flameCount}`
+      : 'ARCHIVE ENTRANCE · CANDLE RESTORED';
+    messageUntil = elapsed + 2.5;
   }
 
   function isWall(column, row) {
@@ -627,12 +651,25 @@
         flame.collected = true;
         collectedCount += 1;
         candleFuel = Math.min(maxCandleFuel, candleFuel + flameFuelBonus);
-        message = collectedCount === flameCount ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
+        if (currentLevel === 3) {
+          checkpoint.x = flame.x;
+          checkpoint.y = flame.y;
+          checkpoint.flameIndex = collectedCount;
+          message = collectedCount === flameCount
+            ? 'EXIT OPEN · CHECKPOINT SET'
+            : `CHECKPOINT ${collectedCount}/${flameCount} · FUEL +${flameFuelBonus}`;
+        } else {
+          message = collectedCount === flameCount ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
+        }
         messageUntil = elapsed + 1.8;
       }
     });
 
     if (candleFuel <= 0) {
+      if (currentLevel === 3) {
+        respawnAtCheckpoint();
+        return;
+      }
       state = 'lost';
       player.moving = false;
       player.running = false;
@@ -1036,8 +1073,9 @@
 
   function drawHud() {
     const levelTwo = currentLevel === 2;
+    const levelThree = currentLevel === 3;
     const advancedLevel = currentLevel >= 2;
-    const hudHeight = levelTwo ? 96 : 62;
+    const hudHeight = levelTwo ? 96 : levelThree ? 84 : 62;
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
     context.fillRect(22, 48, 274, hudHeight);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
@@ -1045,16 +1083,22 @@
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
     const fuelRatio = candleFuel / maxCandleFuel;
-    const lowFuel = advancedLevel && candleFuel <= LOW_FUEL_WARNING_SECONDS;
+    const lowFuelThreshold = levelThree
+      ? LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
+      : LOW_FUEL_WARNING_SECONDS;
+    const criticalFuelThreshold = levelThree
+      ? LEVEL_THREE_CRITICAL_FUEL_SECONDS
+      : CRITICAL_FUEL_SECONDS;
+    const lowFuel = advancedLevel && candleFuel <= lowFuelThreshold;
     const fuelTime = formatTime(candleFuel);
     const warningPulse = 0.72 + (Math.sin(elapsed * 8) + 1) * 0.14;
-    const fuelWarningColor = candleFuel <= CRITICAL_FUEL_SECONDS
+    const fuelWarningColor = candleFuel <= criticalFuelThreshold
       ? `rgba(238, 120, 103, ${warningPulse})`
       : `rgba(240, 140, 98, ${warningPulse})`;
     context.fillStyle = lowFuel ? fuelWarningColor : '#a4a8ae';
     context.fillText(lowFuel ? 'LOW CANDLE FUEL' : 'CANDLE FUEL', 34, 64);
     context.textAlign = 'right';
-    context.fillStyle = advancedLevel && candleFuel <= CRITICAL_FUEL_SECONDS
+    context.fillStyle = advancedLevel && candleFuel <= criticalFuelThreshold
       ? '#ee7867'
       : lowFuel ? '#f08c62' : fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
     context.font = '11px "DM Mono", monospace';
@@ -1105,12 +1149,33 @@
       context.fillText(formatTime(levelTimeRemaining), 284, 128);
     }
 
+    if (levelThree) {
+      const lightStatus = candleFuel <= criticalFuelThreshold
+        ? 'LIGHT: CRITICAL'
+        : lowFuel ? 'LIGHT: SHRINKING' : 'LIGHT: STEADY';
+      context.textAlign = 'left';
+      context.font = '9px "DM Mono", monospace';
+      context.fillStyle = candleFuel <= criticalFuelThreshold
+        ? '#ee7867'
+        : lowFuel ? '#f08c62' : '#bcabd0';
+      context.fillText(lightStatus, 34, 120);
+      context.textAlign = 'right';
+      context.fillStyle = '#c1afcf';
+      context.fillText(
+        checkpoint.flameIndex > 0
+          ? `RESPAWN · FLAME ${checkpoint.flameIndex}/${flameCount}`
+          : 'RESPAWN · START',
+        284,
+        120
+      );
+    }
+
     if (lowFuel && state === 'playing') {
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
-      context.fillStyle = candleFuel <= CRITICAL_FUEL_SECONDS ? '#ee7867' : '#f0b37b';
+      context.fillStyle = candleFuel <= criticalFuelThreshold ? '#ee7867' : '#f0b37b';
       context.fillText(
-        candleFuel <= CRITICAL_FUEL_SECONDS ? 'CANDLE FADING · FIND A FLAME' : 'LOW CANDLE · FIND A FLAME',
+        candleFuel <= criticalFuelThreshold ? 'CANDLE FADING · FIND A FLAME' : 'LOW CANDLE · FIND A FLAME',
         canvas.width / 2,
         42
       );
@@ -1124,7 +1189,7 @@
       context.textAlign = 'left';
       context.fillStyle = 'rgba(130, 202, 195, 0.82)';
       context.fillText('PATROL WISPS + SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
-    } else if (currentLevel === 3) {
+    } else if (levelThree) {
       context.textAlign = 'left';
       context.fillStyle = 'rgba(194, 154, 216, 0.82)';
       context.fillText('SLIDING SIGILS + VEILED SHADES · TIME YOUR PASSAGE', 22, canvas.height - 16);
@@ -1133,7 +1198,7 @@
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
       context.fillStyle = '#f3d09e';
-      context.fillText(message, canvas.width / 2, lowFuel ? 61 : 42);
+      context.fillText(message, canvas.width / 2, levelThree ? 145 : lowFuel ? 61 : 42);
     }
     context.textAlign = 'left';
   }
@@ -1217,7 +1282,7 @@
             'FOLLOW THE FLAMES THROUGH LOOPS AND DEAD ENDS TO THE EXIT'
           ] : [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
-            'FIND FIVE FLAMES IN THE VEIL ARCHIVES',
+            'FIVE FLAMES REFUEL YOU AND SET CHECKPOINTS',
             'SOME WALLS HIDE PASSAGES — LET YOUR LIGHT REVEAL THEM',
             'FOLLOW THE AMETHYST MARKS THROUGH SECRET SHORTCUTS',
             'ROAMING SHADES LOOP, SWEEP AND TURN THROUGH THE CORRIDORS',
@@ -1239,7 +1304,11 @@
     const time = elapsed;
     const fuelRatio = candleFuel / maxCandleFuel;
     const advancedLevel = currentLevel >= 2;
-    const lightFlicker = advancedLevel && fuelRatio <= 0.35
+    const lightFlicker = advancedLevel && (
+      currentLevel === 3
+        ? candleFuel <= LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
+        : fuelRatio <= 0.35
+    )
       ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
       : 1;
     const lightIntensity = fuelRatio * lightFlicker;
