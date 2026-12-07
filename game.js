@@ -142,6 +142,7 @@
   let state = 'intro';
   let currentLevel = 1;
   let levelThreeUnlocked = false;
+  let levelFourUnlocked = false;
   let lastFrame = 0;
   let elapsed = 0;
   let collectedCount = 0;
@@ -742,6 +743,7 @@
     if (Math.hypot(player.x - exit.x, player.y - exit.y) < 24) {
       if (collectedCount === flameCount) {
         state = 'won';
+        if (currentLevel === 3) levelFourUnlocked = true;
       } else if (elapsed > messageUntil) {
         message = 'THE EXIT NEEDS MORE LIGHT';
         messageUntil = elapsed + 1.5;
@@ -1377,7 +1379,11 @@
       : currentLevel === 2 ? 'LEVEL 2 · THE DEEP HOLLOW' : 'LEVEL 3 · THE VEIL ARCHIVES';
     const overlayHeading = state === 'intro'
       ? levelHeading
-      : state === 'level3Unlocked' ? 'LEVEL 03 · UNLOCKED' : `LEVEL ${currentLevel} · CANDLE RUN`;
+      : state === 'level3Unlocked'
+        ? 'LEVEL 03 · UNLOCKED'
+        : currentLevel === 3 && levelFourUnlocked
+          ? 'LEVEL 04 · UNLOCKED'
+          : `LEVEL ${currentLevel} · CANDLE RUN`;
     context.fillText(overlayHeading, canvas.width / 2, 239);
     context.fillStyle = '#f0efea';
     context.font = '600 38px Manrope, sans-serif';
@@ -1513,7 +1519,7 @@
       } else if (currentLevel === 2) {
         drawOverlay('Level 2 Complete!', 'All four flames found. The Deep Hollow is behind you.', 'CONTINUE TO UNLOCK LEVEL 03');
       } else {
-        drawOverlay('Level 3 Complete!', 'You found your way through the Veil Archives.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 3');
+        drawOverlay('Level 3 Complete!', 'The Veil Archives are clear. Level 4 is unlocked.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 3');
       }
     } else if (state === 'level3Unlocked') {
       drawOverlay('Level 3 Unlocked!', 'The Veil Archives are ready to explore.', 'PRESS ENTER OR CLICK TO BEGIN LEVEL 3');
