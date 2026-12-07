@@ -7,6 +7,9 @@
   const COLUMNS = 24;
   const ROWS = 15;
   const FLAME_COUNT = 5;
+  const MAX_CANDLE_FUEL = 90;
+  const STARTING_CANDLE_FUEL = 60;
+  const FLAME_FUEL_BONUS = 16;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -57,6 +60,7 @@
   let lastFrame = 0;
   let elapsed = 0;
   let collectedCount = 0;
+  let candleFuel = STARTING_CANDLE_FUEL;
   let message = '';
   let messageUntil = 0;
 
@@ -120,6 +124,7 @@
     player.running = false;
     player.facingLeft = false;
     collectedCount = 0;
+    candleFuel = STARTING_CANDLE_FUEL;
     elapsed = 0;
     message = '';
     flames.forEach((flame) => { flame.collected = false; });
@@ -218,16 +223,26 @@
 
   function update(delta) {
     elapsed += delta;
+    candleFuel = Math.max(0, candleFuel - delta);
     movePlayer(delta);
 
     flames.forEach((flame) => {
       if (!flame.collected && Math.hypot(player.x - flame.x, player.y - flame.y) < 23) {
         flame.collected = true;
         collectedCount += 1;
-        message = collectedCount === FLAME_COUNT ? 'THE EXIT IS OPEN' : 'A LOST FLAME FOUND';
+        candleFuel = Math.min(MAX_CANDLE_FUEL, candleFuel + FLAME_FUEL_BONUS);
+        message = collectedCount === FLAME_COUNT ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
         messageUntil = elapsed + 1.8;
       }
     });
+
+    if (candleFuel <= 0) {
+      state = 'lost';
+      player.moving = false;
+      player.running = false;
+      keysDown.clear();
+      return;
+    }
 
     if (Math.hypot(player.x - exit.x, player.y - exit.y) < 24) {
       if (collectedCount === FLAME_COUNT) {
@@ -430,7 +445,7 @@
     }
   }
 
-  function drawPlayer(time) {
+  function drawPlayer(time, lightRadius, fuelRatio) {
     let frame;
     if (!player.moving) {
       frame = Math.floor(time * 2.2) % 2;
@@ -440,13 +455,16 @@
       frame = 2 + Math.floor(time * 8) % 4;
     }
 
-    const glow = context.createRadialGradient(player.x, player.y, 3, player.x, player.y, 125);
-    glow.addColorStop(0, 'rgba(243, 175, 99, 0.18)');
-    glow.addColorStop(1, 'rgba(243, 175, 99, 0)');
-    context.fillStyle = glow;
-    context.beginPath();
-    context.arc(player.x, player.y, 125, 0, Math.PI * 2);
-    context.fill();
+    if (fuelRatio > 0) {
+      const glowRadius = lightRadius * 0.58;
+      const glow = context.createRadialGradient(player.x, player.y, 3, player.x, player.y, glowRadius);
+      glow.addColorStop(0, `rgba(243, 175, 99, ${0.08 + fuelRatio * 0.14})`);
+      glow.addColorStop(1, 'rgba(243, 175, 99, 0)');
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(player.x, player.y, glowRadius, 0, Math.PI * 2);
+      context.fill();
+    }
 
     context.save();
     context.translate(player.x, player.y);
@@ -489,25 +507,47 @@
 
   function drawHud() {
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
-    context.fillRect(22, 48, 190, 42);
+    context.fillRect(22, 48, 274, 62);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
-    context.strokeRect(22.5, 48.5, 189, 41);
+    context.strokeRect(22.5, 48.5, 273, 61);
     context.fillStyle = '#a4a8ae';
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
-    context.fillText('LOST FLAMES', 34, 65);
-    context.fillStyle = '#e1a15b';
+    context.fillText('CANDLE FUEL', 34, 64);
+    const fuelRatio = candleFuel / MAX_CANDLE_FUEL;
+    const fuelSeconds = Math.ceil(candleFuel);
+    const fuelTime = `${String(Math.floor(fuelSeconds / 60)).padStart(2, '0')}:${String(fuelSeconds % 60).padStart(2, '0')}`;
+    context.textAlign = 'right';
+    context.fillStyle = fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
     context.font = '11px "DM Mono", monospace';
-    context.fillText(`${collectedCount} / ${FLAME_COUNT}`, 34, 80);
+    context.fillText(fuelTime, 284, 64);
+
+    const barX = 34;
+    const barY = 72;
+    const barWidth = 250;
+    context.fillStyle = 'rgba(217, 221, 226, 0.12)';
+    context.fillRect(barX, barY, barWidth, 7);
+    if (fuelRatio > 0) {
+      const fuelGradient = context.createLinearGradient(barX, barY, barX + barWidth, barY);
+      fuelGradient.addColorStop(0, fuelRatio <= 0.2 ? '#d95f51' : '#d58a48');
+      fuelGradient.addColorStop(1, fuelRatio <= 0.2 ? '#f08c62' : '#f5cb79');
+      context.fillStyle = fuelGradient;
+      context.fillRect(barX, barY, barWidth * fuelRatio, 7);
+    }
+
+    context.textAlign = 'left';
+    context.fillStyle = '#a4a8ae';
+    context.font = '9px "DM Mono", monospace';
+    context.fillText(`FLAMES ${collectedCount}/${FLAME_COUNT}`, 34, 98);
     for (let index = 0; index < FLAME_COUNT; index += 1) {
-      const x = 119 + index * 17;
+      const x = 178 + index * 19;
       context.beginPath();
-      context.arc(x, 70, 5, 0, Math.PI * 2);
+      context.arc(x, 95, 4, 0, Math.PI * 2);
       context.fillStyle = index < collectedCount ? '#e9a85d' : 'rgba(211, 215, 221, 0.16)';
       context.fill();
       if (index < collectedCount) {
         context.beginPath();
-        context.arc(x, 70, 9, 0, Math.PI * 2);
+        context.arc(x, 95, 7, 0, Math.PI * 2);
         context.fillStyle = 'rgba(233, 168, 93, 0.12)';
         context.fill();
       }
@@ -576,10 +616,19 @@
 
     drawMotes(time);
 
-    const darkness = context.createRadialGradient(player.x, player.y, 35, player.x, player.y, 235);
+    const fuelRatio = candleFuel / MAX_CANDLE_FUEL;
+    const lightRadius = Math.max(1, fuelRatio * 255);
+    const darkness = context.createRadialGradient(
+      player.x,
+      player.y,
+      lightRadius * 0.18,
+      player.x,
+      player.y,
+      lightRadius
+    );
     darkness.addColorStop(0, 'rgba(5, 7, 11, 0)');
-    darkness.addColorStop(0.55, 'rgba(5, 7, 11, 0.14)');
-    darkness.addColorStop(1, 'rgba(5, 7, 11, 0.7)');
+    darkness.addColorStop(0.62, 'rgba(5, 7, 11, 0.18)');
+    darkness.addColorStop(1, 'rgba(5, 7, 11, 0.86)');
     context.fillStyle = darkness;
     context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -587,13 +636,15 @@
     flames.forEach((flame) => {
       if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
     });
-    drawPlayer(time);
+    drawPlayer(time, lightRadius, fuelRatio);
     drawHud();
 
     if (state === 'intro') {
       drawOverlay('The Hollow', 'Five lost flames. One way out.', 'PRESS ENTER OR CLICK TO BEGIN');
     } else if (state === 'won') {
       drawOverlay('You made it.', 'The little light brought you home.', 'PRESS ENTER OR CLICK TO RUN AGAIN');
+    } else if (state === 'lost') {
+      drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO TRY AGAIN');
     }
   }
 
@@ -610,7 +661,8 @@
     const key = event.key.toLowerCase();
     if (MOVEMENT_KEYS.has(key)) event.preventDefault();
     if (event.key === 'Enter' && state !== 'playing') {
-      if (state === 'won') resetGame();
+      event.preventDefault();
+      if (state === 'won' || state === 'lost') resetGame();
       startGame();
       return;
     }
@@ -621,7 +673,7 @@
   window.addEventListener('keyup', (event) => keysDown.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keysDown.clear());
   canvas.addEventListener('click', () => {
-    if (state === 'won') resetGame();
+    if (state === 'won' || state === 'lost') resetGame();
     startGame();
   });
   restartButton.addEventListener('click', resetGame);
