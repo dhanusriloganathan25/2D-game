@@ -37,7 +37,7 @@
     },
     3: {
       title: 'The Veil Archives',
-      description: 'Search the buried archives for five flames and hidden passages.',
+      description: 'Outrun the roaming shades and slipping gates to find five flames.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -61,6 +61,27 @@
   const PATROL_CONFIGS = [
     { path: [[9, 3], [10, 3], [11, 3], [12, 3], [13, 3]], speed: 48, phase: 0 },
     { path: [[19, 1], [19, 2], [19, 3], [19, 4], [19, 5]], speed: 36, phase: TILE * 2 }
+  ];
+  const LEVEL_THREE_SHIFTING_WALL_CONFIGS = [
+    { column: 10, row: 3, axis: 'x', phase: 0.4 },
+    { column: 18, row: 5, axis: 'x', phase: 6.1 }
+  ];
+  const LEVEL_THREE_PATROL_CONFIGS = [
+    { path: [[7, 1], [8, 1], [9, 1], [10, 1]], speed: 54, phase: 0, radius: 10 },
+    { path: [[3, 5], [3, 6], [3, 7], [3, 8]], speed: 70, phase: 35, radius: 9 },
+    {
+      path: [[6, 9], [7, 9], [7, 10], [7, 11], [8, 11], [9, 11], [9, 12], [9, 13]],
+      speed: 46,
+      phase: 30,
+      radius: 10
+    },
+    {
+      path: [[13, 2], [13, 3], [14, 3], [15, 3], [15, 2], [15, 1], [14, 1], [13, 1], [13, 2]],
+      speed: 34,
+      phase: 0,
+      radius: 11,
+      loop: true
+    }
   ];
   const PATROL_RADIUS = 9;
   const SHIFTING_WALL_HOLD_OPEN = 1.7;
@@ -284,6 +305,10 @@
       }
       return { x: (column + 0.5) * TILE, y: (row + 0.5) * TILE };
     });
+    const loops = config.loop === true;
+    if (loops && (path[0].x !== path[path.length - 1].x || path[0].y !== path[path.length - 1].y)) {
+      throw new Error('Looping hazard routes must return to their starting cell.');
+    }
 
     for (let index = 1; index < path.length; index += 1) {
       const distance = Math.hypot(path[index].x - path[index - 1].x, path[index].y - path[index - 1].y);
@@ -297,10 +322,10 @@
     const hazard = {
       path,
       pathLength,
-      cycleLength: pathLength * 2,
+      cycleLength: loops ? pathLength : pathLength * 2,
       distance: config.phase,
       speed: config.speed,
-      radius: PATROL_RADIUS,
+      radius: config.radius || PATROL_RADIUS,
       x: 0,
       y: 0
     };
@@ -332,8 +357,22 @@
     });
     shiftingWalls.length = 0;
     movingHazards.length = 0;
-    if (levelNumber === 2) {
-      SHIFTING_WALL_CONFIGS.forEach((config) => {
+    if (levelNumber === 2 || levelNumber === 3) {
+      const wallConfigs = levelNumber === 2
+        ? SHIFTING_WALL_CONFIGS
+        : LEVEL_THREE_SHIFTING_WALL_CONFIGS;
+      const patrolConfigs = levelNumber === 2 ? PATROL_CONFIGS : LEVEL_THREE_PATROL_CONFIGS;
+      if (levelNumber === 3) {
+        wallConfigs.forEach((config) => {
+          const track = config.axis === 'x'
+            ? [[config.column - 1, config.row], [config.column, config.row], [config.column + 1, config.row]]
+            : [[config.column, config.row - 1], [config.column, config.row], [config.column, config.row + 1]];
+          if (track.some(([column, row]) => isWall(column, row))) {
+            throw new Error(`Level 3 moving wall route crosses a maze wall at ${config.column}, ${config.row}.`);
+          }
+        });
+      }
+      wallConfigs.forEach((config) => {
         const centerX = (config.column + 0.5) * TILE;
         const centerY = (config.row + 0.5) * TILE;
         const offset = getShiftingWallOffset(config.phase);
@@ -348,7 +387,7 @@
           height: TILE
         });
       });
-      movingHazards.push(...PATROL_CONFIGS.map(createMovingHazard));
+      movingHazards.push(...patrolConfigs.map(createMovingHazard));
     }
     exit.x = level.exit.x;
     exit.y = level.exit.y;
@@ -682,9 +721,12 @@
       const left = wall.centerX - TILE / 2;
       const top = wall.centerY - TILE / 2;
       const pulse = 0.55 + Math.sin(time * 3 + wall.centerY) * 0.15;
+      const levelThree = currentLevel === 3;
 
       context.save();
-      context.strokeStyle = `rgba(111, 208, 198, ${pulse * 0.55})`;
+      context.strokeStyle = levelThree
+        ? `rgba(192, 139, 227, ${pulse * 0.62})`
+        : `rgba(111, 208, 198, ${pulse * 0.55})`;
       context.lineWidth = 2;
       context.beginPath();
       if (wall.axis === 'x') {
@@ -703,22 +745,22 @@
       const x = wall.x - wall.width / 2;
       const y = wall.y - wall.height / 2;
       const gradient = context.createLinearGradient(x, y, x + wall.width, y + wall.height);
-      gradient.addColorStop(0, '#506a6c');
-      gradient.addColorStop(0.52, '#354b50');
-      gradient.addColorStop(1, '#24373e');
-      context.shadowColor = 'rgba(102, 210, 199, 0.42)';
+      gradient.addColorStop(0, levelThree ? '#745284' : '#506a6c');
+      gradient.addColorStop(0.52, levelThree ? '#503d61' : '#354b50');
+      gradient.addColorStop(1, levelThree ? '#30263d' : '#24373e');
+      context.shadowColor = levelThree ? 'rgba(188, 132, 224, 0.5)' : 'rgba(102, 210, 199, 0.42)';
       context.shadowBlur = 9;
       context.fillStyle = gradient;
       context.fillRect(x, y, wall.width, wall.height);
       context.shadowBlur = 0;
-      context.strokeStyle = 'rgba(154, 231, 216, 0.78)';
+      context.strokeStyle = levelThree ? 'rgba(222, 186, 246, 0.82)' : 'rgba(154, 231, 216, 0.78)';
       context.lineWidth = 1.5;
       context.strokeRect(x + 2.5, y + 2.5, wall.width - 5, wall.height - 5);
-      context.fillStyle = 'rgba(177, 231, 215, 0.45)';
+      context.fillStyle = levelThree ? 'rgba(220, 184, 243, 0.48)' : 'rgba(177, 231, 215, 0.45)';
       context.fillRect(x + 6, y + 6, wall.width - 12, 2);
-      context.fillStyle = 'rgba(6, 18, 22, 0.5)';
+      context.fillStyle = levelThree ? 'rgba(18, 11, 25, 0.52)' : 'rgba(6, 18, 22, 0.5)';
       context.fillRect(x + 6, y + wall.height - 8, wall.width - 12, 2);
-      context.strokeStyle = 'rgba(166, 225, 210, 0.45)';
+      context.strokeStyle = levelThree ? 'rgba(207, 165, 232, 0.5)' : 'rgba(166, 225, 210, 0.45)';
       context.lineWidth = 1;
       context.beginPath();
       context.moveTo(x + wall.width / 2, y + 10);
@@ -732,11 +774,17 @@
   function drawMovingHazards(time) {
     movingHazards.forEach((hazard, index) => {
       const pulse = 0.82 + Math.sin(time * 6 + index * 2.4) * 0.12;
+      const levelThree = currentLevel === 3;
       const glow = context.createRadialGradient(
         hazard.x, hazard.y, 1, hazard.x, hazard.y, hazard.radius * 3.2
       );
-      glow.addColorStop(0, `rgba(255, 117, 91, ${0.42 * pulse})`);
-      glow.addColorStop(1, 'rgba(255, 86, 74, 0)');
+      glow.addColorStop(
+        0,
+        levelThree
+          ? `rgba(184, 118, 235, ${0.46 * pulse})`
+          : `rgba(255, 117, 91, ${0.42 * pulse})`
+      );
+      glow.addColorStop(1, levelThree ? 'rgba(133, 82, 181, 0)' : 'rgba(255, 86, 74, 0)');
       context.fillStyle = glow;
       context.beginPath();
       context.arc(hazard.x, hazard.y, hazard.radius * 3.2, 0, Math.PI * 2);
@@ -745,14 +793,14 @@
       context.save();
       context.translate(hazard.x, hazard.y);
       context.rotate(time * (index % 2 === 0 ? 1.8 : -1.5));
-      context.shadowColor = 'rgba(255, 108, 86, 0.75)';
+      context.shadowColor = levelThree ? 'rgba(203, 148, 248, 0.82)' : 'rgba(255, 108, 86, 0.75)';
       context.shadowBlur = 10;
-      context.strokeStyle = `rgba(255, 187, 142, ${pulse})`;
+      context.strokeStyle = levelThree ? `rgba(235, 211, 255, ${pulse})` : `rgba(255, 187, 142, ${pulse})`;
       context.lineWidth = 2;
       context.beginPath();
       context.arc(0, 0, hazard.radius * 0.85, 0, Math.PI * 2);
       context.stroke();
-      context.fillStyle = '#ee795d';
+      context.fillStyle = levelThree ? '#b77cdd' : '#ee795d';
       context.beginPath();
       context.moveTo(0, -hazard.radius);
       context.lineTo(hazard.radius * 0.78, 0);
@@ -761,7 +809,7 @@
       context.closePath();
       context.fill();
       context.shadowBlur = 0;
-      context.fillStyle = '#ffe0a2';
+      context.fillStyle = levelThree ? '#f5e6ff' : '#ffe0a2';
       context.beginPath();
       context.arc(0, 0, 2.5, 0, Math.PI * 2);
       context.fill();
@@ -1079,7 +1127,7 @@
     } else if (currentLevel === 3) {
       context.textAlign = 'left';
       context.fillStyle = 'rgba(194, 154, 216, 0.82)';
-      context.fillText('VEILED PASSAGES · FOLLOW THE AMETHYST MARKS', 22, canvas.height - 16);
+      context.fillText('SLIDING SIGILS + VEILED SHADES · TIME YOUR PASSAGE', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
@@ -1151,6 +1199,8 @@
             'FIND FIVE FLAMES IN THE VEIL ARCHIVES',
             'SOME WALLS HIDE PASSAGES — LET YOUR LIGHT REVEAL THEM',
             'FOLLOW THE AMETHYST MARKS THROUGH SECRET SHORTCUTS',
+            'ROAMING SHADES LOOP, SWEEP AND TURN THROUGH THE CORRIDORS',
+            'SLIDING STONE GATES OPEN AND CLOSE THE NARROW ROUTES',
             'DEAD ENDS AND NARROW CORRIDORS HIDE THE LONG WAY AROUND',
             'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
           ];
