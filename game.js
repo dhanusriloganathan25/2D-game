@@ -53,7 +53,7 @@
     },
     4: {
       title: 'The Cinder Crucible',
-      description: 'Manage a fading candle as you time staggered shutters and evade furnace wisps across four foundry sectors.',
+      description: 'Beat a strict countdown while managing a fading candle, shifting shutters, and furnace wisps.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -146,6 +146,7 @@
   const SHIFTING_WALL_CYCLE = SHIFTING_WALL_HOLD_OPEN * 2 +
     SHIFTING_WALL_SLIDE * 4 + SHIFTING_WALL_HOLD_CLOSED * 2;
   const LEVEL_TWO_TIME_LIMIT = 180;
+  const LEVEL_FOUR_TIME_LIMIT = 90;
   const LOW_FUEL_WARNING_SECONDS = 18;
   const CRITICAL_FUEL_SECONDS = 8;
   const LEVEL_THREE_LOW_FUEL_WARNING_SECONDS = 12;
@@ -492,7 +493,9 @@
     player.facingLeft = false;
     collectedCount = 0;
     candleFuel = startingCandleFuel;
-    levelTimeRemaining = levelNumber === 2 ? LEVEL_TWO_TIME_LIMIT : 0;
+    levelTimeRemaining = levelNumber === 2
+      ? LEVEL_TWO_TIME_LIMIT
+      : levelNumber === 4 ? LEVEL_FOUR_TIME_LIMIT : 0;
     elapsed = 0;
     message = '';
     messageUntil = 0;
@@ -760,14 +763,14 @@
   function update(delta) {
     elapsed += delta;
     candleFuel = Math.max(0, candleFuel - delta);
-    if (currentLevel === 2) {
+    if (currentLevel === 2 || currentLevel === 4) {
       levelTimeRemaining = Math.max(0, levelTimeRemaining - delta);
     }
     updateShiftingWalls(delta);
     updateMovingHazards(delta);
     movePlayer(delta);
 
-    if (currentLevel === 2 && levelTimeRemaining <= 0) {
+    if ((currentLevel === 2 || currentLevel === 4) && levelTimeRemaining <= 0) {
       state = 'timeup';
       player.moving = false;
       player.running = false;
@@ -1389,6 +1392,27 @@
       context.fillText(formatTime(levelTimeRemaining), 284, 128);
     }
 
+    if (levelFour) {
+      const timerIsLow = levelTimeRemaining <= 20;
+      const timerIsCritical = levelTimeRemaining <= 10;
+      context.fillStyle = 'rgba(7, 9, 13, 0.82)';
+      context.fillRect(792, 48, 146, 44);
+      context.strokeStyle = timerIsLow
+        ? 'rgba(238, 120, 103, 0.38)'
+        : 'rgba(219, 211, 195, 0.12)';
+      context.strokeRect(792.5, 48.5, 145, 43);
+      context.textAlign = 'left';
+      context.font = '9px "DM Mono", monospace';
+      context.fillStyle = timerIsLow ? '#f08c62' : '#a4a8ae';
+      context.fillText('CRUCIBLE DEADLINE', 804, 64);
+      context.textAlign = 'right';
+      context.font = '13px "DM Mono", monospace';
+      context.fillStyle = timerIsCritical && Math.floor(elapsed * 5) % 2 === 0
+        ? '#f08c62'
+        : timerIsCritical ? '#ee7867' : timerIsLow ? '#f0b37b' : '#f0d39a';
+      context.fillText(formatTime(levelTimeRemaining), 926, 82);
+    }
+
     if (levelThree || levelFour) {
       const lightStatus = candleFuel <= criticalFuelThreshold
         ? 'LIGHT: CRITICAL'
@@ -1575,12 +1599,12 @@
           ] : [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             `START ${formatTime(LEVELS[4].startingFuel)} · FLAMES ADD UP TO ${formatTime(LEVELS[4].flameFuelBonus)} EACH`,
+            `STRICT COUNTDOWN ${formatTime(LEVEL_FOUR_TIME_LIMIT)} · FIND SIX FLAMES, THEN EXIT`,
             'FOUR FORGE SECTORS CONNECT THROUGH A TIGHT, TWISTING MAZE',
             'EMBER CRACKS MARK HIDDEN ASHWAYS — MOVE CLOSE TO REVEAL THEM',
             'FIVE SHUTTERS SLIDE — THEIR TEMPORARY PASSAGES CHANGE ON A CYCLE',
             'WISPS LOOP, SWEEP AND TURN THROUGH NARROW CROSSINGS',
-            'LOW FUEL AT 00:07 · CRITICAL AT 00:02 — LIGHT SHRINKS + FLICKERS',
-            'FIND ALL SIX FLAMES TO OPEN THE FINAL EXIT'
+            'LOW FUEL AT 00:07 · CRITICAL AT 00:02 — LIGHT SHRINKS + FLICKERS'
           ];
       instructions.forEach((instruction, index) => {
         context.fillText(instruction, canvas.width / 2, 411 + index * 24);
@@ -1700,7 +1724,15 @@
     } else if (state === 'lost') {
       drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO RETRY THIS LEVEL');
     } else if (state === 'timeup') {
-      drawOverlay('Time is up.', 'The Deep Hollow sealed before you reached the exit.', 'PRESS ENTER OR CLICK TO TRY LEVEL 2 AGAIN');
+      if (currentLevel === 4) {
+        drawOverlay(
+          'The Crucible sealed.',
+          `The ${formatTime(LEVEL_FOUR_TIME_LIMIT)} countdown ended before you escaped.`,
+          'PRESS ENTER OR CLICK TO RETRY THE FINAL LEVEL'
+        );
+      } else {
+        drawOverlay('Time is up.', 'The Deep Hollow sealed before you reached the exit.', 'PRESS ENTER OR CLICK TO TRY LEVEL 2 AGAIN');
+      }
     }
   }
 
@@ -1725,7 +1757,7 @@
       return;
     }
     if (state === 'timeup') {
-      loadLevel(2);
+      loadLevel(currentLevel === 4 ? 4 : 2);
       startGame();
       return;
     }
