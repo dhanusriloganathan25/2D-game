@@ -53,7 +53,7 @@
     },
     4: {
       title: 'The Cinder Crucible',
-      description: 'Time staggered shutters and evade looping and sweeping furnace wisps across four foundry sectors.',
+      description: 'Manage a fading candle as you time staggered shutters and evade furnace wisps across four foundry sectors.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -64,9 +64,9 @@
         { column: 7, row: 9 },
         { column: 17, row: 11 }
       ],
-      maxFuel: 34,
-      startingFuel: 23,
-      flameFuelBonus: 8
+      maxFuel: 18,
+      startingFuel: 11,
+      flameFuelBonus: 2
     }
   };
   const SHIFTING_WALL_CONFIGS = [
@@ -150,8 +150,10 @@
   const CRITICAL_FUEL_SECONDS = 8;
   const LEVEL_THREE_LOW_FUEL_WARNING_SECONDS = 12;
   const LEVEL_THREE_CRITICAL_FUEL_SECONDS = 5;
-  const LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS = 14;
-  const LEVEL_FOUR_CRITICAL_FUEL_SECONDS = 6;
+  const LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS = 7;
+  const LEVEL_FOUR_CRITICAL_FUEL_SECONDS = 2;
+  const LEVEL_FOUR_MIN_LIGHT_RADIUS = 22;
+  const LEVEL_FOUR_MAX_LIGHT_RADIUS = 120;
   const LEVEL_THREE_CHECKPOINT_FUEL = 14;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
@@ -785,6 +787,10 @@
           message = collectedCount === flameCount
             ? 'EXIT OPEN · CHECKPOINT SET'
             : `CHECKPOINT ${collectedCount}/${flameCount} · FUEL +${flameFuelBonus}`;
+        } else if (currentLevel === 4) {
+          message = collectedCount === flameCount
+            ? `EXIT OPEN · FUEL ${formatTime(candleFuel)}`
+            : `FLAME ${collectedCount}/${flameCount} · FUEL ${formatTime(candleFuel)}`;
         } else {
           message = collectedCount === flameCount ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
         }
@@ -1568,12 +1574,12 @@
             'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
           ] : [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
-            'SIX CINDER FLAMES REFILL YOUR LANTERN — FUEL IS SCARCE',
+            `START ${formatTime(LEVELS[4].startingFuel)} · FLAMES ADD UP TO ${formatTime(LEVELS[4].flameFuelBonus)} EACH`,
             'FOUR FORGE SECTORS CONNECT THROUGH A TIGHT, TWISTING MAZE',
             'EMBER CRACKS MARK HIDDEN ASHWAYS — MOVE CLOSE TO REVEAL THEM',
             'FIVE SHUTTERS SLIDE — THEIR TEMPORARY PASSAGES CHANGE ON A CYCLE',
             'WISPS LOOP, SWEEP AND TURN THROUGH NARROW CROSSINGS',
-            'THE FLAME REACH SHRINKS AS YOUR FUEL RUNS LOW',
+            'LOW FUEL AT 00:07 · CRITICAL AT 00:02 — LIGHT SHRINKS + FLICKERS',
             'FIND ALL SIX FLAMES TO OPEN THE FINAL EXIT'
           ];
       instructions.forEach((instruction, index) => {
@@ -1591,17 +1597,27 @@
     const fuelRatio = candleFuel / maxCandleFuel;
     const advancedLevel = currentLevel >= 2;
     const levelThreeOrFour = currentLevel === 3 || currentLevel === 4;
-    const lightFlicker = advancedLevel && (
+    const shouldFlicker = advancedLevel && (
       currentLevel === 3
         ? candleFuel <= LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
         : currentLevel === 4
           ? candleFuel <= LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS
           : fuelRatio <= 0.35
-    )
-      ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
+    );
+    const lightFlicker = shouldFlicker
+      ? currentLevel === 4
+        ? 0.62 + 0.38 * (
+            (Math.sin(elapsed * 17) + Math.sin(elapsed * 29) * 0.35 + 1.35) / 2.7
+          )
+        : 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
       : 1;
     const lightIntensity = fuelRatio * lightFlicker;
-    const lightRadius = levelThreeOrFour
+    const lightRadius = currentLevel === 4
+      ? fuelRatio > 0
+        ? (LEVEL_FOUR_MIN_LIGHT_RADIUS +
+          fuelRatio * (LEVEL_FOUR_MAX_LIGHT_RADIUS - LEVEL_FOUR_MIN_LIGHT_RADIUS)) * lightFlicker
+        : 1
+      : currentLevel === 3
       ? (fuelRatio > 0 ? (92 + fuelRatio * 163) * lightFlicker : 1)
       : Math.max(1, lightIntensity * 255);
     context.clearRect(0, 0, canvas.width, canvas.height);
