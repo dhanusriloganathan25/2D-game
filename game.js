@@ -50,6 +50,7 @@
   const SHIFTING_WALL_HOLD_CLOSED = 1.8;
   const SHIFTING_WALL_CYCLE = SHIFTING_WALL_HOLD_OPEN * 2 +
     SHIFTING_WALL_SLIDE * 4 + SHIFTING_WALL_HOLD_CLOSED * 2;
+  const LEVEL_TWO_TIME_LIMIT = 180;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -98,6 +99,7 @@
   let startingCandleFuel = 0;
   let flameFuelBonus = 0;
   let candleFuel = 0;
+  let levelTimeRemaining = 0;
   let message = '';
   let messageUntil = 0;
 
@@ -322,6 +324,7 @@
     player.facingLeft = false;
     collectedCount = 0;
     candleFuel = startingCandleFuel;
+    levelTimeRemaining = levelNumber === 2 ? LEVEL_TWO_TIME_LIMIT : 0;
     elapsed = 0;
     message = '';
     messageUntil = 0;
@@ -527,9 +530,20 @@
   function update(delta) {
     elapsed += delta;
     candleFuel = Math.max(0, candleFuel - delta);
+    if (currentLevel === 2) {
+      levelTimeRemaining = Math.max(0, levelTimeRemaining - delta);
+    }
     updateShiftingWalls(delta);
     updateMovingHazards(delta);
     movePlayer(delta);
+
+    if (currentLevel === 2 && levelTimeRemaining <= 0) {
+      state = 'timeup';
+      player.moving = false;
+      player.running = false;
+      keysDown.clear();
+      return;
+    }
 
     flames.forEach((flame) => {
       if (!flame.collected && Math.hypot(player.x - flame.x, player.y - flame.y) < 23) {
@@ -907,17 +921,18 @@
   }
 
   function drawHud() {
+    const levelTwo = currentLevel === 2;
+    const hudHeight = levelTwo ? 96 : 62;
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
-    context.fillRect(22, 48, 274, 62);
+    context.fillRect(22, 48, 274, hudHeight);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
-    context.strokeRect(22.5, 48.5, 273, 61);
+    context.strokeRect(22.5, 48.5, 273, hudHeight - 1);
     context.fillStyle = '#a4a8ae';
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
     context.fillText('CANDLE FUEL', 34, 64);
     const fuelRatio = candleFuel / maxCandleFuel;
-    const fuelSeconds = Math.ceil(candleFuel);
-    const fuelTime = `${String(Math.floor(fuelSeconds / 60)).padStart(2, '0')}:${String(fuelSeconds % 60).padStart(2, '0')}`;
+    const fuelTime = formatTime(candleFuel);
     context.textAlign = 'right';
     context.fillStyle = fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
     context.font = '11px "DM Mono", monospace';
@@ -954,6 +969,20 @@
       }
     }
 
+    if (levelTwo) {
+      context.textAlign = 'left';
+      context.font = '9px "DM Mono", monospace';
+      context.fillStyle = '#a4a8ae';
+      context.fillText('MAZE TIMER', 34, 128);
+      context.textAlign = 'right';
+      context.font = '12px "DM Mono", monospace';
+      const timerIsLow = levelTimeRemaining <= 20;
+      context.fillStyle = timerIsLow && Math.floor(elapsed * 4) % 2 === 0
+        ? '#f08c62'
+        : timerIsLow ? '#ee7867' : '#f0d39a';
+      context.fillText(formatTime(levelTimeRemaining), 284, 128);
+    }
+
     context.textAlign = 'right';
     context.font = '9px "DM Mono", monospace';
     context.fillStyle = collectedCount === flameCount ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
@@ -970,6 +999,11 @@
       context.fillText(message, canvas.width / 2, 42);
     }
     context.textAlign = 'left';
+  }
+
+  function formatTime(seconds) {
+    const wholeSeconds = Math.ceil(seconds);
+    return `${String(Math.floor(wholeSeconds / 60)).padStart(2, '0')}:${String(wholeSeconds % 60).padStart(2, '0')}`;
   }
 
   function drawMotes(time) {
@@ -1014,6 +1048,7 @@
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
+            'MAZE TIMER: REACH THE EXIT BEFORE 03:00',
             'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
             'PATROL WISPS FOLLOW FIXED ROUTES — AVOID THEIR GLOW',
             'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
@@ -1076,6 +1111,8 @@
       }
     } else if (state === 'lost') {
       drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO RETRY THIS LEVEL');
+    } else if (state === 'timeup') {
+      drawOverlay('Time is up.', 'The Deep Hollow sealed before you reached the exit.', 'PRESS ENTER OR CLICK TO TRY LEVEL 2 AGAIN');
     }
   }
 
@@ -1091,6 +1128,11 @@
     }
     if (state === 'lost') {
       loadLevel(currentLevel);
+      startGame();
+      return;
+    }
+    if (state === 'timeup') {
+      loadLevel(2);
       startGame();
       return;
     }
