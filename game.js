@@ -53,7 +53,7 @@
     },
     4: {
       title: 'The Cinder Crucible',
-      description: 'Cross four foundry sectors, uncover ashways, and gather every cinder flame.',
+      description: 'Cross four foundry sectors, evade sliding shutters and furnace wisps, and gather every cinder flame.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -83,6 +83,13 @@
     { column: 10, row: 3, axis: 'x', phase: 0.4 },
     { column: 18, row: 5, axis: 'x', phase: 6.1 }
   ];
+  const LEVEL_FOUR_SHIFTING_WALL_CONFIGS = [
+    { column: 7, row: 3, axis: 'x', phase: 0 },
+    { column: 13, row: 5, axis: 'x', phase: 2.4 },
+    { column: 17, row: 9, axis: 'x', phase: 5.7 },
+    { column: 9, row: 7, axis: 'y', phase: 1.1 },
+    { column: 21, row: 5, axis: 'y', phase: 4.6 }
+  ];
   const LEVEL_THREE_PATROL_CONFIGS = [
     { path: [[7, 1], [8, 1], [9, 1], [10, 1]], speed: 54, phase: 0, radius: 10 },
     { path: [[3, 5], [3, 6], [3, 7], [3, 8]], speed: 70, phase: 35, radius: 9 },
@@ -98,6 +105,32 @@
       phase: 0,
       radius: 11,
       loop: true
+    }
+  ];
+  const LEVEL_FOUR_PATROL_CONFIGS = [
+    {
+      path: [[1, 3], [2, 3], [3, 3], [3, 4], [3, 5], [2, 5], [1, 5]],
+      speed: 54,
+      phase: 0,
+      radius: 9
+    },
+    {
+      path: [[17, 1], [18, 1], [19, 1], [19, 2], [19, 3], [19, 4], [19, 5]],
+      speed: 42,
+      phase: 60,
+      radius: 10
+    },
+    {
+      path: [[5, 9], [5, 10], [5, 11], [5, 12], [5, 13]],
+      speed: 64,
+      phase: 35,
+      radius: 9
+    },
+    {
+      path: [[13, 13], [14, 13], [15, 13], [16, 13], [17, 13], [18, 13], [19, 13]],
+      speed: 46,
+      phase: 0,
+      radius: 10
     }
   ];
   const LEVEL_THREE_TIMED_SECTIONS = [
@@ -394,27 +427,31 @@
     });
     shiftingWalls.length = 0;
     movingHazards.length = 0;
-    if (levelNumber === 2 || levelNumber === 3) {
+    if (levelNumber === 2 || levelNumber === 3 || levelNumber === 4) {
       const wallConfigs = levelNumber === 2
         ? SHIFTING_WALL_CONFIGS
-        : LEVEL_THREE_SHIFTING_WALL_CONFIGS;
-      const patrolConfigs = levelNumber === 2 ? PATROL_CONFIGS : LEVEL_THREE_PATROL_CONFIGS;
-      if (levelNumber === 3) {
+        : levelNumber === 3 ? LEVEL_THREE_SHIFTING_WALL_CONFIGS : LEVEL_FOUR_SHIFTING_WALL_CONFIGS;
+      const patrolConfigs = levelNumber === 2
+        ? PATROL_CONFIGS
+        : levelNumber === 3 ? LEVEL_THREE_PATROL_CONFIGS : LEVEL_FOUR_PATROL_CONFIGS;
+      if (levelNumber === 3 || levelNumber === 4) {
         wallConfigs.forEach((config) => {
           const track = config.axis === 'x'
             ? [[config.column - 1, config.row], [config.column, config.row], [config.column + 1, config.row]]
             : [[config.column, config.row - 1], [config.column, config.row], [config.column, config.row + 1]];
           if (track.some(([column, row]) => isWall(column, row))) {
-            throw new Error(`Level 3 moving wall route crosses a maze wall at ${config.column}, ${config.row}.`);
+            throw new Error(`Level ${levelNumber} moving wall route crosses a maze wall at ${config.column}, ${config.row}.`);
           }
         });
-        LEVEL_THREE_TIMED_SECTIONS.forEach((section) => {
-          [section.trigger, section.destination].forEach((cell) => {
-            if (isWall(cell.column, cell.row)) {
-              throw new Error(`Level 3 timed section route crosses a maze wall at ${cell.column}, ${cell.row}.`);
-            }
+        if (levelNumber === 3) {
+          LEVEL_THREE_TIMED_SECTIONS.forEach((section) => {
+            [section.trigger, section.destination].forEach((cell) => {
+              if (isWall(cell.column, cell.row)) {
+                throw new Error(`Level 3 timed section route crosses a maze wall at ${cell.column}, ${cell.row}.`);
+              }
+            });
           });
-        });
+        }
       }
       wallConfigs.forEach((config) => {
         const centerX = (config.column + 0.5) * TILE;
@@ -887,11 +924,14 @@
       const top = wall.centerY - TILE / 2;
       const pulse = 0.55 + Math.sin(time * 3 + wall.centerY) * 0.15;
       const levelThree = currentLevel === 3;
+      const levelFour = currentLevel === 4;
 
       context.save();
-      context.strokeStyle = levelThree
-        ? `rgba(192, 139, 227, ${pulse * 0.62})`
-        : `rgba(111, 208, 198, ${pulse * 0.55})`;
+      context.strokeStyle = levelFour
+        ? `rgba(255, 142, 83, ${pulse * 0.7})`
+        : levelThree
+          ? `rgba(192, 139, 227, ${pulse * 0.62})`
+          : `rgba(111, 208, 198, ${pulse * 0.55})`;
       context.lineWidth = 2;
       context.beginPath();
       if (wall.axis === 'x') {
@@ -910,22 +950,32 @@
       const x = wall.x - wall.width / 2;
       const y = wall.y - wall.height / 2;
       const gradient = context.createLinearGradient(x, y, x + wall.width, y + wall.height);
-      gradient.addColorStop(0, levelThree ? '#745284' : '#506a6c');
-      gradient.addColorStop(0.52, levelThree ? '#503d61' : '#354b50');
-      gradient.addColorStop(1, levelThree ? '#30263d' : '#24373e');
-      context.shadowColor = levelThree ? 'rgba(188, 132, 224, 0.5)' : 'rgba(102, 210, 199, 0.42)';
+      gradient.addColorStop(0, levelFour ? '#a45a39' : levelThree ? '#745284' : '#506a6c');
+      gradient.addColorStop(0.52, levelFour ? '#703e2b' : levelThree ? '#503d61' : '#354b50');
+      gradient.addColorStop(1, levelFour ? '#3d241c' : levelThree ? '#30263d' : '#24373e');
+      context.shadowColor = levelFour
+        ? 'rgba(255, 106, 57, 0.58)'
+        : levelThree ? 'rgba(188, 132, 224, 0.5)' : 'rgba(102, 210, 199, 0.42)';
       context.shadowBlur = 9;
       context.fillStyle = gradient;
       context.fillRect(x, y, wall.width, wall.height);
       context.shadowBlur = 0;
-      context.strokeStyle = levelThree ? 'rgba(222, 186, 246, 0.82)' : 'rgba(154, 231, 216, 0.78)';
+      context.strokeStyle = levelFour
+        ? 'rgba(255, 202, 143, 0.9)'
+        : levelThree ? 'rgba(222, 186, 246, 0.82)' : 'rgba(154, 231, 216, 0.78)';
       context.lineWidth = 1.5;
       context.strokeRect(x + 2.5, y + 2.5, wall.width - 5, wall.height - 5);
-      context.fillStyle = levelThree ? 'rgba(220, 184, 243, 0.48)' : 'rgba(177, 231, 215, 0.45)';
+      context.fillStyle = levelFour
+        ? 'rgba(255, 178, 112, 0.52)'
+        : levelThree ? 'rgba(220, 184, 243, 0.48)' : 'rgba(177, 231, 215, 0.45)';
       context.fillRect(x + 6, y + 6, wall.width - 12, 2);
-      context.fillStyle = levelThree ? 'rgba(18, 11, 25, 0.52)' : 'rgba(6, 18, 22, 0.5)';
+      context.fillStyle = levelFour
+        ? 'rgba(31, 12, 9, 0.55)'
+        : levelThree ? 'rgba(18, 11, 25, 0.52)' : 'rgba(6, 18, 22, 0.5)';
       context.fillRect(x + 6, y + wall.height - 8, wall.width - 12, 2);
-      context.strokeStyle = levelThree ? 'rgba(207, 165, 232, 0.5)' : 'rgba(166, 225, 210, 0.45)';
+      context.strokeStyle = levelFour
+        ? 'rgba(255, 162, 92, 0.58)'
+        : levelThree ? 'rgba(207, 165, 232, 0.5)' : 'rgba(166, 225, 210, 0.45)';
       context.lineWidth = 1;
       context.beginPath();
       context.moveTo(x + wall.width / 2, y + 10);
@@ -940,16 +990,22 @@
     movingHazards.forEach((hazard, index) => {
       const pulse = 0.82 + Math.sin(time * 6 + index * 2.4) * 0.12;
       const levelThree = currentLevel === 3;
+      const levelFour = currentLevel === 4;
       const glow = context.createRadialGradient(
         hazard.x, hazard.y, 1, hazard.x, hazard.y, hazard.radius * 3.2
       );
       glow.addColorStop(
         0,
-        levelThree
-          ? `rgba(184, 118, 235, ${0.46 * pulse})`
-          : `rgba(255, 117, 91, ${0.42 * pulse})`
+        levelFour
+          ? `rgba(255, 113, 48, ${0.55 * pulse})`
+          : levelThree
+            ? `rgba(184, 118, 235, ${0.46 * pulse})`
+            : `rgba(255, 117, 91, ${0.42 * pulse})`
       );
-      glow.addColorStop(1, levelThree ? 'rgba(133, 82, 181, 0)' : 'rgba(255, 86, 74, 0)');
+      glow.addColorStop(
+        1,
+        levelFour ? 'rgba(135, 47, 24, 0)' : levelThree ? 'rgba(133, 82, 181, 0)' : 'rgba(255, 86, 74, 0)'
+      );
       context.fillStyle = glow;
       context.beginPath();
       context.arc(hazard.x, hazard.y, hazard.radius * 3.2, 0, Math.PI * 2);
@@ -958,14 +1014,18 @@
       context.save();
       context.translate(hazard.x, hazard.y);
       context.rotate(time * (index % 2 === 0 ? 1.8 : -1.5));
-      context.shadowColor = levelThree ? 'rgba(203, 148, 248, 0.82)' : 'rgba(255, 108, 86, 0.75)';
+      context.shadowColor = levelFour
+        ? 'rgba(255, 110, 63, 0.92)'
+        : levelThree ? 'rgba(203, 148, 248, 0.82)' : 'rgba(255, 108, 86, 0.75)';
       context.shadowBlur = 10;
-      context.strokeStyle = levelThree ? `rgba(235, 211, 255, ${pulse})` : `rgba(255, 187, 142, ${pulse})`;
+      context.strokeStyle = levelFour
+        ? `rgba(255, 205, 147, ${pulse})`
+        : levelThree ? `rgba(235, 211, 255, ${pulse})` : `rgba(255, 187, 142, ${pulse})`;
       context.lineWidth = 2;
       context.beginPath();
       context.arc(0, 0, hazard.radius * 0.85, 0, Math.PI * 2);
       context.stroke();
-      context.fillStyle = levelThree ? '#b77cdd' : '#ee795d';
+      context.fillStyle = levelFour ? '#f0783e' : levelThree ? '#b77cdd' : '#ee795d';
       context.beginPath();
       context.moveTo(0, -hazard.radius);
       context.lineTo(hazard.radius * 0.78, 0);
@@ -974,7 +1034,7 @@
       context.closePath();
       context.fill();
       context.shadowBlur = 0;
-      context.fillStyle = levelThree ? '#f5e6ff' : '#ffe0a2';
+      context.fillStyle = levelFour ? '#fff0c1' : levelThree ? '#f5e6ff' : '#ffe0a2';
       context.beginPath();
       context.arc(0, 0, 2.5, 0, Math.PI * 2);
       context.fill();
@@ -1364,7 +1424,7 @@
           140
         );
       } else {
-        context.fillText('HIDDEN ASHWAYS', 284, 120);
+        context.fillText('SHUTTERS SHIFT', 284, 120);
         context.textAlign = 'left';
         context.fillStyle = '#e5a078';
         context.fillText('FOUNDRY SECTORS · 4', 34, 140);
@@ -1399,7 +1459,7 @@
     } else if (levelFour) {
       context.textAlign = 'left';
       context.fillStyle = 'rgba(237, 135, 85, 0.84)';
-      context.fillText('FOUR FORGE SECTORS · FOLLOW EMBER CRACKS TO HIDDEN ASHWAYS', 22, canvas.height - 16);
+      context.fillText('FIVE SLIDING SHUTTERS + FURNACE WISPS · ROUTES CHANGE', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
@@ -1509,6 +1569,8 @@
             'SIX CINDER FLAMES REFILL YOUR LANTERN — FUEL IS SCARCE',
             'FOUR FORGE SECTORS CONNECT THROUGH A TIGHT, TWISTING MAZE',
             'EMBER CRACKS MARK HIDDEN ASHWAYS — MOVE CLOSE TO REVEAL THEM',
+            'FIVE SHUTTERS SLIDE — THEIR TEMPORARY PASSAGES CHANGE ON A CYCLE',
+            'FOUR FURNACE WISPS PATROL THE CROSSINGS — KEEP CLEAR',
             'THE FLAME REACH SHRINKS AS YOUR FUEL RUNS LOW',
             'FIND ALL SIX FLAMES TO OPEN THE FINAL EXIT'
           ];
