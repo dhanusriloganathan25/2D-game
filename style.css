@@ -1,0 +1,406 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  color-scheme: dark;
+  font-family: 'DM Sans', sans-serif;
+  background: #090b10;
+  color: #e8e8e4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(31, 35, 44, 0.34), transparent 58%),
+    #090b10;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+.game-shell {
+  width: min(1120px, calc(100% - 64px));
+  margin: 0 auto;
+}
+
+.topbar {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(205, 207, 212, 0.09);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #e7e5df;
+  font: 800 13px 'Manrope', sans-serif;
+  letter-spacing: 0.17em;
+  text-decoration: none;
+}
+
+.brand b {
+  color: #e9a85d;
+  font-weight: 800;
+}
+
+.brand-mark {
+  color: #e9a85d;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.chapter,
+.sound-button,
+.eyebrow,
+.objective,
+.canvas-tag,
+.canvas-coordinates,
+.game-footer,
+.mobile-note {
+  font-family: 'DM Mono', monospace;
+}
+
+.chapter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #747984;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.live-dot,
+.canvas-tag span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e9a85d;
+  box-shadow: 0 0 9px rgba(233, 168, 93, 0.65);
+}
+
+.sound-button {
+  padding: 8px 11px;
+  border: 1px solid rgba(219, 220, 222, 0.14);
+  border-radius: 4px;
+  color: #969aa3;
+  background: rgba(255, 255, 255, 0.015);
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.sound-button span {
+  margin-right: 5px;
+  color: #e9a85d;
+  font-size: 14px;
+  vertical-align: -1px;
+}
+
+.sound-button:hover {
+  border-color: rgba(233, 168, 93, 0.45);
+  color: #e8e8e4;
+  background: rgba(233, 168, 93, 0.06);
+}
+
+.game-panel {
+  width: min(100%, 960px);
+  margin: 38px auto 0;
+}
+
+.panel-heading {
+  min-height: 90px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #757a84;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+h1 {
+  margin: 0;
+  color: #e9e9e5;
+  font: 600 29px/1.2 'Manrope', sans-serif;
+  letter-spacing: -0.045em;
+}
+
+h1 span {
+  color: #e6a45e;
+}
+
+.objective {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 11px;
+  color: #858994;
+  font-size: 8px;
+  line-height: 1.8;
+  letter-spacing: 0.09em;
+}
+
+.objective strong {
+  color: #c4c5c6;
+  font-weight: 400;
+}
+
+.objective-icon {
+  color: #e9a85d;
+  font-size: 22px;
+}
+
+.canvas-frame {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  border: 1px solid rgba(204, 207, 213, 0.16);
+  border-radius: 5px;
+  background: #101218;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45), 0 0 0 5px rgba(255, 255, 255, 0.012);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.canvas-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 5, 9, 0.3) 100%);
+}
+
+.canvas-tag,
+.canvas-coordinates {
+  position: absolute;
+  z-index: 1;
+  top: 15px;
+  color: rgba(203, 205, 209, 0.52);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+
+.canvas-tag {
+  left: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvas-tag span {
+  width: 5px;
+  height: 5px;
+}
+
+.canvas-coordinates {
+  right: 17px;
+}
+
+.game-footer {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #777c86;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.control-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.key-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.key-group > span {
+  display: flex;
+  gap: 2px;
+}
+
+kbd {
+  min-width: 15px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(202, 205, 212, 0.17);
+  border-radius: 2px;
+  color: #b6b8bd;
+  background: rgba(255, 255, 255, 0.035);
+  font: 8px 'DM Mono', monospace;
+}
+
+.key-label {
+  color: #555b66;
+}
+
+.arrow-keys {
+  flex-direction: row;
+  gap: 2px;
+}
+
+.game-footer p {
+  margin: 0;
+}
+
+.footer-flame {
+  margin-left: 4px;
+  color: #e9a85d;
+}
+
+.version {
+  color: #555b66;
+}
+
+.version span {
+  margin: 0 4px;
+  color: #b47d48;
+}
+
+.mobile-note {
+  display: none;
+  margin: 4px 0 20px;
+  color: #777c86;
+  font-size: 9px;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .game-shell {
+    width: calc(100% - 32px);
+  }
+
+  .topbar {
+    height: 62px;
+  }
+
+  .chapter {
+    font-size: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .game-panel {
+    margin-top: 28px;
+  }
+
+  .panel-heading {
+    min-height: 83px;
+  }
+
+  h1 {
+    font-size: 24px;
+  }
+
+  .objective {
+    gap: 6px;
+    font-size: 7px;
+  }
+
+  .objective-icon {
+    font-size: 17px;
+  }
+
+  .canvas-tag,
+  .canvas-coordinates {
+    top: 9px;
+    font-size: 6px;
+  }
+
+  .canvas-tag {
+    left: 9px;
+  }
+
+  .canvas-coordinates {
+    right: 9px;
+  }
+
+  .game-footer {
+    min-height: 50px;
+    font-size: 7px;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-shell {
+    width: calc(100% - 24px);
+  }
+
+  .brand {
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .chapter {
+    max-width: 116px;
+    line-height: 1.5;
+  }
+
+  .sound-button {
+    padding: 7px;
+    font-size: 8px;
+  }
+
+  .panel-heading {
+    min-height: 76px;
+  }
+
+  .eyebrow {
+    max-width: 160px;
+    font-size: 7px;
+  }
+
+  h1 {
+    font-size: 20px;
+  }
+
+  .objective {
+    padding-top: 9px;
+    font-size: 6px;
+  }
+
+  .objective-icon {
+    display: none;
+  }
+
+  .game-footer p,
+  .version {
+    display: none;
+  }
+
+  .control-hint {
+    margin: 0 auto;
+  }
+
+  .mobile-note {
+    display: block;
+  }
+}

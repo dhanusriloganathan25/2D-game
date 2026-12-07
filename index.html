@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090b10">
+  <title>Candle Run</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Candle Run home">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>CANDLE <b>RUN</b></span>
+      </a>
+      <div class="chapter"><span class="live-dot"></span> THE HOLLOW · NIGHT 01</div>
+      <button class="sound-button" id="restart-button" type="button" aria-label="Restart game">
+        <span aria-hidden="true">↻</span> RESTART
+      </button>
+    </header>
+
+    <section class="game-panel" aria-label="Candle Run game">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">A LITTLE LIGHT GOES A LONG WAY</p>
+          <h1>Find your way <span>out.</span></h1>
+        </div>
+        <div class="objective">
+          <span class="objective-icon" aria-hidden="true">♨</span>
+          <span>GATHER THE LOST FLAMES<br><strong>THEN REACH THE EXIT</strong></span>
+        </div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="960" height="600" aria-label="A dark maze. Move with arrow keys or WASD, collect five flames, and find the exit.">
+          Your browser does not support the HTML canvas element.
+        </canvas>
+        <div class="canvas-vignette" aria-hidden="true"></div>
+        <div class="canvas-tag"><span></span> LIVE FEED · THE UNDERGROVE</div>
+        <div class="canvas-coordinates" aria-hidden="true">SECTOR 04 — 17</div>
+      </div>
+
+      <footer class="game-footer">
+        <div class="control-hint">
+          <span class="key-group" aria-hidden="true"><kbd>W</kbd><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></span>
+          <span class="key-label">or</span>
+          <span class="key-group arrow-keys" aria-hidden="true"><kbd>↑</kbd><span><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></span>
+          <span>TO MOVE</span>
+        </div>
+        <p>STAY CLOSE TO THE LIGHT <span class="footer-flame">✦</span></p>
+        <div class="version">CR-01 <span>•</span> 2D EXPLORATION</div>
+      </footer>
+    </section>
+    <p class="mobile-note">This little maze is best explored on a keyboard.</p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
