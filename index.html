@@ -40,6 +40,22 @@
         <button id="continue-button" class="continue-button" type="button" aria-label="Unlock Level 3" hidden>
           UNLOCK LEVEL 03 <span aria-hidden="true">→</span>
         </button>
+        <div id="victory-overlay" class="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-describedby="victory-description" hidden>
+          <section class="victory-card">
+            <p class="victory-eyebrow">THE LAST LIGHT CARRIED HOME</p>
+            <h2 id="victory-title">Candle Run Complete!</h2>
+            <p id="victory-description" class="victory-description">You conquered every maze and brought the light back.</p>
+            <ol id="victory-level-list" class="victory-level-list" aria-label="Level completion status"></ol>
+            <div class="victory-score">
+              <span>FINAL SCORE</span>
+              <strong id="final-score">0</strong>
+              <small>Completion + flames + remaining fuel and time</small>
+            </div>
+            <button id="victory-restart-button" class="victory-restart-button" type="button">
+              RESTART CANDLE RUN <span aria-hidden="true">↻</span>
+            </button>
+          </section>
+        </div>
         <div class="canvas-tag"><span aria-hidden="true"></span><span id="environment-label">LIVE FEED · THE UNDERGROVE</span></div>
         <div class="canvas-coordinates" aria-hidden="true">SECTOR 04 — 17</div>
       </div>

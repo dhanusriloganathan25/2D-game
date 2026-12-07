@@ -3,6 +3,10 @@
   const context = canvas.getContext('2d');
   const restartButton = document.getElementById('restart-button');
   const continueButton = document.getElementById('continue-button');
+  const victoryOverlay = document.getElementById('victory-overlay');
+  const victoryLevelList = document.getElementById('victory-level-list');
+  const finalScore = document.getElementById('final-score');
+  const victoryRestartButton = document.getElementById('victory-restart-button');
   const levelLabel = document.getElementById('level-label');
   const environmentLabel = document.getElementById('environment-label');
 
@@ -147,6 +151,10 @@
     SHIFTING_WALL_SLIDE * 4 + SHIFTING_WALL_HOLD_CLOSED * 2;
   const LEVEL_TWO_TIME_LIMIT = 180;
   const LEVEL_FOUR_TIME_LIMIT = 90;
+  const LEVEL_COMPLETION_POINTS = 1000;
+  const FLAME_POINTS = 150;
+  const FUEL_POINT_MULTIPLIER = 10;
+  const TIMER_POINT_MULTIPLIER = 5;
   const LOW_FUEL_WARNING_SECONDS = 18;
   const CRITICAL_FUEL_SECONDS = 8;
   const LEVEL_THREE_LOW_FUEL_WARNING_SECONDS = 12;
@@ -200,6 +208,9 @@
   let currentLevel = 1;
   let levelThreeUnlocked = false;
   let levelFourUnlocked = false;
+  const completedLevels = Array(5).fill(false);
+  const levelScores = Array(5).fill(0);
+  let victoryOverlayShown = false;
   let lastFrame = 0;
   let elapsed = 0;
   let collectedCount = 0;
@@ -514,6 +525,75 @@
     loadLevel(currentLevel);
   }
 
+  function formatScore(score) {
+    return new Intl.NumberFormat('en-US').format(score);
+  }
+
+  function recordLevelCompletion() {
+    if (completedLevels[currentLevel]) return;
+
+    const fuelPoints = Math.floor(candleFuel * FUEL_POINT_MULTIPLIER);
+    const timerPoints = currentLevel === 2 || currentLevel === 4
+      ? Math.floor(levelTimeRemaining) * TIMER_POINT_MULTIPLIER
+      : 0;
+    levelScores[currentLevel] = LEVEL_COMPLETION_POINTS +
+      collectedCount * FLAME_POINTS + fuelPoints + timerPoints;
+    completedLevels[currentLevel] = true;
+  }
+
+  function renderVictoryScreen() {
+    victoryLevelList.textContent = '';
+    let scoreTotal = 0;
+
+    for (let levelNumber = 1; levelNumber <= 4; levelNumber += 1) {
+      scoreTotal += levelScores[levelNumber];
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      const status = document.createElement('strong');
+      const points = document.createElement('small');
+      name.className = 'victory-level-name';
+      name.textContent = `LEVEL 0${levelNumber} · ${LEVELS[levelNumber].title.toUpperCase()}`;
+      status.className = 'victory-level-status';
+      status.textContent = completedLevels[levelNumber] ? 'COMPLETE' : 'INCOMPLETE';
+      points.className = 'victory-level-points';
+      points.textContent = `${formatScore(levelScores[levelNumber])} PTS`;
+      item.append(name, status, points);
+      victoryLevelList.appendChild(item);
+    }
+
+    finalScore.textContent = formatScore(scoreTotal);
+  }
+
+  function restartCampaign() {
+    levelThreeUnlocked = false;
+    levelFourUnlocked = false;
+    completedLevels.fill(false);
+    levelScores.fill(0);
+    loadLevel(1);
+  }
+
+  function syncVictoryOverlay() {
+    const shouldShow = state === 'victory';
+    if (shouldShow === victoryOverlayShown) return;
+    victoryOverlayShown = shouldShow;
+
+    if (shouldShow) {
+      victoryOverlay.hidden = false;
+      window.requestAnimationFrame(() => {
+        if (state !== 'victory') return;
+        victoryOverlay.classList.add('is-visible');
+        victoryRestartButton.focus({ preventScroll: true });
+      });
+      return;
+    }
+
+    victoryOverlay.classList.remove('is-visible');
+    victoryRestartButton.blur();
+    window.setTimeout(() => {
+      if (state !== 'victory') victoryOverlay.hidden = true;
+    }, 460);
+  }
+
   function startGame() {
     if (state === 'intro') {
       state = 'playing';
@@ -817,8 +897,14 @@
 
     if (Math.hypot(player.x - exit.x, player.y - exit.y) < 24) {
       if (collectedCount === flameCount) {
-        state = 'won';
-        if (currentLevel === 3) levelFourUnlocked = true;
+        recordLevelCompletion();
+        if (currentLevel === 4) {
+          renderVictoryScreen();
+          state = 'victory';
+        } else {
+          state = 'won';
+          if (currentLevel === 3) levelFourUnlocked = true;
+        }
       } else if (elapsed > messageUntil) {
         message = 'THE EXIT NEEDS MORE LIGHT';
         messageUntil = elapsed + 1.5;
@@ -1614,6 +1700,7 @@
   }
 
   function draw() {
+    syncVictoryOverlay();
     continueButton.hidden = !(
       state === 'won' && currentLevel === 2 && !levelThreeUnlocked
     );
@@ -1737,6 +1824,10 @@
   }
 
   function continueFromOverlay() {
+    if (state === 'victory') {
+      restartCampaign();
+      return;
+    }
     if (state === 'won') {
       if (currentLevel === 1) {
         loadLevel(2);
@@ -1804,6 +1895,7 @@
     event.stopPropagation();
     unlockLevelThree();
   });
+  victoryRestartButton.addEventListener('click', restartCampaign);
   restartButton.addEventListener('click', resetGame);
 
   createCharacterSpriteSheet();
