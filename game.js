@@ -50,6 +50,23 @@
       maxFuel: 24,
       startingFuel: 16,
       flameFuelBonus: 5
+    },
+    4: {
+      title: 'The Cinder Crucible',
+      description: 'Cross four foundry sectors, uncover ashways, and gather every cinder flame.',
+      start: { x: 2 * TILE, y: 11.5 * TILE },
+      exit: { x: 22.5 * TILE, y: 1.5 * TILE },
+      flames: [
+        { column: 5, row: 3 },
+        { column: 9, row: 5 },
+        { column: 13, row: 7 },
+        { column: 19, row: 3 },
+        { column: 7, row: 9 },
+        { column: 17, row: 11 }
+      ],
+      maxFuel: 34,
+      startingFuel: 23,
+      flameFuelBonus: 8
     }
   };
   const SHIFTING_WALL_CONFIGS = [
@@ -98,6 +115,8 @@
   const CRITICAL_FUEL_SECONDS = 8;
   const LEVEL_THREE_LOW_FUEL_WARNING_SECONDS = 12;
   const LEVEL_THREE_CRITICAL_FUEL_SECONDS = 5;
+  const LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS = 14;
+  const LEVEL_FOUR_CRITICAL_FUEL_SECONDS = 6;
   const LEVEL_THREE_CHECKPOINT_FUEL = 14;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
@@ -261,6 +280,10 @@
     makeGeneratedMaze(94, 0, 3);
   }
 
+  function makeLevelFourMaze() {
+    makeGeneratedMaze(814729, 8, 7);
+  }
+
   function getShiftingWallOffset(clock) {
     let phase = ((clock % SHIFTING_WALL_CYCLE) + SHIFTING_WALL_CYCLE) % SHIFTING_WALL_CYCLE;
     if (phase < SHIFTING_WALL_HOLD_OPEN) return -TILE;
@@ -357,7 +380,9 @@
     hiddenRouteCells.clear();
     if (levelNumber === 1) makeLevelOneMaze();
     else if (levelNumber === 2) makeLevelTwoMaze();
-    else makeLevelThreeMaze();
+    else if (levelNumber === 3) makeLevelThreeMaze();
+    else if (levelNumber === 4) makeLevelFourMaze();
+    else throw new Error(`Unknown Candle Run level: ${levelNumber}.`);
 
     flames.length = 0;
     level.flames.forEach((flame) => {
@@ -434,7 +459,9 @@
     state = 'intro';
     levelLabel.textContent = levelNumber === 1
       ? 'LEVEL 01 · TUTORIAL'
-      : levelNumber === 2 ? 'LEVEL 02 · THE DEEP HOLLOW' : 'LEVEL 03 · THE VEIL ARCHIVES';
+      : levelNumber === 2 ? 'LEVEL 02 · THE DEEP HOLLOW'
+        : levelNumber === 3 ? 'LEVEL 03 · THE VEIL ARCHIVES'
+          : 'LEVEL 04 · THE CINDER CRUCIBLE';
     environmentLabel.textContent = `LIVE FEED · ${level.title.toUpperCase()}`;
     draw();
   }
@@ -756,20 +783,44 @@
     const y = row * TILE;
     const levelTwo = currentLevel === 2;
     const levelThree = currentLevel === 3;
-    context.fillStyle = levelThree
-      ? ((column + row) % 2 === 0 ? '#1b1723' : '#211a2a')
-      : levelTwo
-        ? ((column + row) % 2 === 0 ? '#131d26' : '#17232c')
-        : ((column + row) % 2 === 0 ? '#171a20' : '#15181e');
+    const levelFour = currentLevel === 4;
+    const section = (row >= 7 ? 2 : 0) + (column >= 12 ? 1 : 0);
+    const levelFourFloor = section === 0
+      ? ((column + row) % 2 === 0 ? '#241a18' : '#2a1d19')
+      : section === 1
+        ? ((column + row) % 2 === 0 ? '#291a15' : '#302017')
+        : section === 2
+          ? ((column + row) % 2 === 0 ? '#211718' : '#281a19')
+          : ((column + row) % 2 === 0 ? '#291913' : '#302018');
+    context.fillStyle = levelFour
+      ? levelFourFloor
+      : levelThree
+        ? ((column + row) % 2 === 0 ? '#1b1723' : '#211a2a')
+        : levelTwo
+          ? ((column + row) % 2 === 0 ? '#131d26' : '#17232c')
+          : ((column + row) % 2 === 0 ? '#171a20' : '#15181e');
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = levelThree
-      ? 'rgba(185, 143, 205, 0.055)'
-      : levelTwo ? 'rgba(121, 177, 190, 0.045)' : 'rgba(177, 180, 187, 0.025)';
+    context.strokeStyle = levelFour
+      ? 'rgba(232, 127, 79, 0.075)'
+      : levelThree
+        ? 'rgba(185, 143, 205, 0.055)'
+        : levelTwo ? 'rgba(121, 177, 190, 0.045)' : 'rgba(177, 180, 187, 0.025)';
     context.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-    if ((column * 7 + row * 13) % 9 === 0) {
-      context.fillStyle = levelThree
-        ? 'rgba(191, 142, 219, 0.13)'
-        : levelTwo ? 'rgba(120, 194, 193, 0.1)' : 'rgba(190, 186, 172, 0.055)';
+    if (levelFour && (column * 5 + row * 7) % 11 === 0) {
+      context.strokeStyle = 'rgba(247, 126, 67, 0.19)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(x + 9, y + 31);
+      context.lineTo(x + 18, y + 24);
+      context.lineTo(x + 24, y + 27);
+      context.lineTo(x + 31, y + 15);
+      context.stroke();
+    } else if ((column * 7 + row * 13) % 9 === 0) {
+      context.fillStyle = levelFour
+        ? 'rgba(246, 122, 64, 0.16)'
+        : levelThree
+          ? 'rgba(191, 142, 219, 0.13)'
+          : levelTwo ? 'rgba(120, 194, 193, 0.1)' : 'rgba(190, 186, 172, 0.055)';
       context.fillRect(x + 7 + (column % 4) * 5, y + 12 + (row % 3) * 5, 2, 2);
     }
   }
@@ -780,33 +831,46 @@
     const gradient = context.createLinearGradient(x, y, x + TILE, y + TILE);
     const levelTwo = currentLevel === 2;
     const levelThree = currentLevel === 3;
-    gradient.addColorStop(0, levelThree ? '#49394f' : levelTwo ? '#31434b' : '#30343d');
-    gradient.addColorStop(0.55, levelThree ? '#342a3d' : levelTwo ? '#25343d' : '#252932');
-    gradient.addColorStop(1, levelThree ? '#211c2b' : levelTwo ? '#1b2931' : '#1d2129');
+    const levelFour = currentLevel === 4;
+    gradient.addColorStop(0, levelFour ? '#604036' : levelThree ? '#49394f' : levelTwo ? '#31434b' : '#30343d');
+    gradient.addColorStop(0.55, levelFour ? '#402a24' : levelThree ? '#342a3d' : levelTwo ? '#25343d' : '#252932');
+    gradient.addColorStop(1, levelFour ? '#251815' : levelThree ? '#211c2b' : levelTwo ? '#1b2931' : '#1d2129');
     context.fillStyle = gradient;
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = levelThree
-      ? 'rgba(188, 151, 210, 0.19)'
-      : levelTwo ? 'rgba(111, 178, 181, 0.16)' : 'rgba(154, 161, 172, 0.09)';
+    context.strokeStyle = levelFour
+      ? 'rgba(237, 144, 98, 0.24)'
+      : levelThree
+        ? 'rgba(188, 151, 210, 0.19)'
+        : levelTwo ? 'rgba(111, 178, 181, 0.16)' : 'rgba(154, 161, 172, 0.09)';
     context.strokeRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
-    context.fillStyle = levelThree
-      ? 'rgba(204, 172, 222, 0.11)'
-      : levelTwo ? 'rgba(154, 214, 205, 0.09)' : 'rgba(214, 218, 223, 0.055)';
+    context.fillStyle = levelFour
+      ? 'rgba(255, 190, 130, 0.13)'
+      : levelThree
+        ? 'rgba(204, 172, 222, 0.11)'
+        : levelTwo ? 'rgba(154, 214, 205, 0.09)' : 'rgba(214, 218, 223, 0.055)';
     context.fillRect(x + 5, y + 5, TILE - 10, 2);
     context.fillStyle = 'rgba(0, 0, 0, 0.16)';
     context.fillRect(x + 5, y + TILE - 7, TILE - 10, 2);
-    if ((column + row * 3) % 4 === 0) {
-      context.fillStyle = levelThree
-        ? 'rgba(208, 164, 230, 0.25)'
-        : levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
+    if ((column + row * 3) % (levelFour ? 3 : 4) === 0) {
+      context.fillStyle = levelFour
+        ? 'rgba(244, 125, 68, 0.28)'
+        : levelThree
+          ? 'rgba(208, 164, 230, 0.25)'
+          : levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
       context.fillRect(x + 9 + (row % 3) * 5, y + 14 + (column % 2) * 7, 2, 2);
+      if (levelFour) {
+        context.fillStyle = 'rgba(255, 178, 112, 0.16)';
+        context.fillRect(x + 12 + (row % 3) * 5, y + 17 + (column % 2) * 7, 2, 2);
+      }
     }
   }
 
   function drawHiddenRoute(column, row) {
     const x = column * TILE;
     const y = row * TILE;
-    context.strokeStyle = 'rgba(205, 161, 227, 0.55)';
+    context.strokeStyle = currentLevel === 4
+      ? 'rgba(255, 151, 94, 0.72)'
+      : 'rgba(205, 161, 227, 0.55)';
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(x + 20, y + 11);
@@ -1181,8 +1245,9 @@
   function drawHud() {
     const levelTwo = currentLevel === 2;
     const levelThree = currentLevel === 3;
+    const levelFour = currentLevel === 4;
     const advancedLevel = currentLevel >= 2;
-    const hudHeight = levelTwo ? 96 : levelThree ? 108 : 62;
+    const hudHeight = levelTwo ? 96 : (levelThree || levelFour) ? 108 : 62;
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
     context.fillRect(22, 48, 274, hudHeight);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
@@ -1192,10 +1257,10 @@
     const fuelRatio = candleFuel / maxCandleFuel;
     const lowFuelThreshold = levelThree
       ? LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
-      : LOW_FUEL_WARNING_SECONDS;
+      : levelFour ? LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS : LOW_FUEL_WARNING_SECONDS;
     const criticalFuelThreshold = levelThree
       ? LEVEL_THREE_CRITICAL_FUEL_SECONDS
-      : CRITICAL_FUEL_SECONDS;
+      : levelFour ? LEVEL_FOUR_CRITICAL_FUEL_SECONDS : CRITICAL_FUEL_SECONDS;
     const lowFuel = advancedLevel && candleFuel <= lowFuelThreshold;
     const fuelTime = formatTime(candleFuel);
     const warningPulse = 0.72 + (Math.sin(elapsed * 8) + 1) * 0.14;
@@ -1256,7 +1321,7 @@
       context.fillText(formatTime(levelTimeRemaining), 284, 128);
     }
 
-    if (levelThree) {
+    if (levelThree || levelFour) {
       const lightStatus = candleFuel <= criticalFuelThreshold
         ? 'LIGHT: CRITICAL'
         : lowFuel ? 'LIGHT: SHRINKING' : 'LIGHT: STEADY';
@@ -1264,39 +1329,48 @@
       context.font = '9px "DM Mono", monospace';
       context.fillStyle = candleFuel <= criticalFuelThreshold
         ? '#ee7867'
-        : lowFuel ? '#f08c62' : '#bcabd0';
+        : lowFuel ? '#f08c62' : levelFour ? '#e5a078' : '#bcabd0';
       context.fillText(lightStatus, 34, 120);
       context.textAlign = 'right';
-      context.fillStyle = '#c1afcf';
-      context.fillText(
-        checkpoint.flameIndex > 0
-          ? `RESPAWN · FLAME ${checkpoint.flameIndex}/${flameCount}`
-          : 'RESPAWN · START',
-        284,
-        120
-      );
+      context.fillStyle = levelFour ? '#e5a078' : '#c1afcf';
+      if (levelThree) {
+        context.fillText(
+          checkpoint.flameIndex > 0
+            ? `RESPAWN · FLAME ${checkpoint.flameIndex}/${flameCount}`
+            : 'RESPAWN · START',
+          284,
+          120
+        );
 
-      const completedSections = timedSectionCompleted.filter(Boolean).length;
-      const activeSection = activeTimedSectionIndex >= 0
-        ? LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex]
-        : null;
-      const sectionUrgent = activeSection && timedSectionRemaining <= 4;
-      context.textAlign = 'left';
-      context.fillStyle = sectionUrgent && Math.floor(elapsed * 6) % 2 === 0
-        ? '#ee7867'
-        : sectionUrgent ? '#f08c62' : '#c1afcf';
-      context.fillText(
-        activeSection ? `${activeSection.name} · CROSS GATE` : `SIGIL TRIALS ${completedSections}/${LEVEL_THREE_TIMED_SECTIONS.length}`,
-        34,
-        140
-      );
-      context.textAlign = 'right';
-      context.fillStyle = sectionUrgent ? '#ee7867' : '#f0d39a';
-      context.fillText(
-        activeSection ? formatTime(timedSectionRemaining) : 'STEP ON AMETHYST MARK',
-        284,
-        140
-      );
+        const completedSections = timedSectionCompleted.filter(Boolean).length;
+        const activeSection = activeTimedSectionIndex >= 0
+          ? LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex]
+          : null;
+        const sectionUrgent = activeSection && timedSectionRemaining <= 4;
+        context.textAlign = 'left';
+        context.fillStyle = sectionUrgent && Math.floor(elapsed * 6) % 2 === 0
+          ? '#ee7867'
+          : sectionUrgent ? '#f08c62' : '#c1afcf';
+        context.fillText(
+          activeSection ? `${activeSection.name} · CROSS GATE` : `SIGIL TRIALS ${completedSections}/${LEVEL_THREE_TIMED_SECTIONS.length}`,
+          34,
+          140
+        );
+        context.textAlign = 'right';
+        context.fillStyle = sectionUrgent ? '#ee7867' : '#f0d39a';
+        context.fillText(
+          activeSection ? formatTime(timedSectionRemaining) : 'STEP ON AMETHYST MARK',
+          284,
+          140
+        );
+      } else {
+        context.fillText('HIDDEN ASHWAYS', 284, 120);
+        context.textAlign = 'left';
+        context.fillStyle = '#e5a078';
+        context.fillText('FOUNDRY SECTORS · 4', 34, 140);
+        context.textAlign = 'right';
+        context.fillText('SIX FLAMES TO UNSEAL EXIT', 284, 140);
+      }
     }
 
     if (lowFuel && state === 'playing') {
@@ -1322,12 +1396,16 @@
       context.textAlign = 'left';
       context.fillStyle = 'rgba(194, 154, 216, 0.82)';
       context.fillText('SLIDING SIGILS + VEILED SHADES · TIME YOUR PASSAGE', 22, canvas.height - 16);
+    } else if (levelFour) {
+      context.textAlign = 'left';
+      context.fillStyle = 'rgba(237, 135, 85, 0.84)';
+      context.fillText('FOUR FORGE SECTORS · FOLLOW EMBER CRACKS TO HIDDEN ASHWAYS', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
       context.fillStyle = '#f3d09e';
-      context.fillText(message, canvas.width / 2, levelThree ? 170 : lowFuel ? 61 : 42);
+      context.fillText(message, canvas.width / 2, levelThree || levelFour ? 170 : lowFuel ? 61 : 42);
     }
     context.textAlign = 'left';
   }
@@ -1340,7 +1418,9 @@
   function drawMotes(time) {
     motes.forEach((mote) => {
       const alpha = 0.11 + (Math.sin(time * 1.4 + mote.phase) + 1) * 0.09;
-      context.fillStyle = `rgba(212, 189, 153, ${alpha})`;
+      context.fillStyle = currentLevel === 4
+        ? `rgba(255, 131, 77, ${alpha})`
+        : `rgba(212, 189, 153, ${alpha})`;
       context.beginPath();
       context.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
       context.fill();
@@ -1376,14 +1456,16 @@
     context.font = '10px "DM Mono", monospace';
     const levelHeading = currentLevel === 1
       ? 'LEVEL 1 · TUTORIAL'
-      : currentLevel === 2 ? 'LEVEL 2 · THE DEEP HOLLOW' : 'LEVEL 3 · THE VEIL ARCHIVES';
+      : currentLevel === 2 ? 'LEVEL 2 · THE DEEP HOLLOW'
+        : currentLevel === 3 ? 'LEVEL 3 · THE VEIL ARCHIVES'
+          : 'LEVEL 4 · THE CINDER CRUCIBLE';
     const overlayHeading = state === 'intro'
       ? levelHeading
       : state === 'level3Unlocked'
         ? 'LEVEL 03 · UNLOCKED'
         : currentLevel === 3 && levelFourUnlocked
           ? 'LEVEL 04 · UNLOCKED'
-          : `LEVEL ${currentLevel} · CANDLE RUN`;
+          : currentLevel === 4 ? 'LEVEL 04 · FINAL DESCENT' : `LEVEL ${currentLevel} · CANDLE RUN`;
     context.fillText(overlayHeading, canvas.width / 2, 239);
     context.fillStyle = '#f0efea';
     context.font = '600 38px Manrope, sans-serif';
@@ -1413,7 +1495,7 @@
             'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
             'PATROL WISPS FOLLOW FIXED ROUTES — AVOID THEIR GLOW',
             'FOLLOW THE FLAMES THROUGH LOOPS AND DEAD ENDS TO THE EXIT'
-          ] : [
+          ] : currentLevel === 3 ? [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             'FIVE FLAMES REFUEL YOU AND SET CHECKPOINTS',
             'SOME WALLS HIDE PASSAGES — LET YOUR LIGHT REVEAL THEM',
@@ -1422,6 +1504,13 @@
             'GATES SHIFT; AMETHYST SIGILS START 13-SECOND TRIALS',
             'LIGHT FADES AND REACH SHRINKS AS CANDLE FUEL RUNS LOW',
             'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
+          ] : [
+            'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
+            'SIX CINDER FLAMES REFILL YOUR LANTERN — FUEL IS SCARCE',
+            'FOUR FORGE SECTORS CONNECT THROUGH A TIGHT, TWISTING MAZE',
+            'EMBER CRACKS MARK HIDDEN ASHWAYS — MOVE CLOSE TO REVEAL THEM',
+            'THE FLAME REACH SHRINKS AS YOUR FUEL RUNS LOW',
+            'FIND ALL SIX FLAMES TO OPEN THE FINAL EXIT'
           ];
       instructions.forEach((instruction, index) => {
         context.fillText(instruction, canvas.width / 2, 411 + index * 24);
@@ -1437,15 +1526,18 @@
     const time = elapsed;
     const fuelRatio = candleFuel / maxCandleFuel;
     const advancedLevel = currentLevel >= 2;
+    const levelThreeOrFour = currentLevel === 3 || currentLevel === 4;
     const lightFlicker = advancedLevel && (
       currentLevel === 3
         ? candleFuel <= LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
-        : fuelRatio <= 0.35
+        : currentLevel === 4
+          ? candleFuel <= LEVEL_FOUR_LOW_FUEL_WARNING_SECONDS
+          : fuelRatio <= 0.35
     )
       ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
       : 1;
     const lightIntensity = fuelRatio * lightFlicker;
-    const lightRadius = currentLevel === 3
+    const lightRadius = levelThreeOrFour
       ? (fuelRatio > 0 ? (92 + fuelRatio * 163) * lightFlicker : 1)
       : Math.max(1, lightIntensity * 255);
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -1460,7 +1552,7 @@
           Math.hypot(
             player.x - (column + 0.5) * TILE,
             player.y - (row + 0.5) * TILE
-          ) < (currentLevel === 3 ? lightRadius * 0.9 : 176);
+          ) < (levelThreeOrFour ? lightRadius * 0.9 : 176);
         if (maze[row][column] === 1 || (isHiddenRoute && !hiddenRouteRevealed)) {
           drawWall(column, row);
         } else {
@@ -1472,14 +1564,14 @@
 
     drawMotes(time);
 
-    if (currentLevel === 3) {
+    if (levelThreeOrFour) {
       drawShiftingWalls(time);
       drawMovingHazards(time);
       drawExit(time);
       flames.forEach((flame) => {
         if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
       });
-      drawTimedSectionMarkers(time);
+      if (currentLevel === 3) drawTimedSectionMarkers(time);
       drawLevelThreeDarkness(lightRadius, fuelRatio, lightFlicker);
     } else {
       const advancedLightFade = advancedLevel ? 1 - lightIntensity : 0;
@@ -1518,8 +1610,10 @@
         drawOverlay('Level 2 Complete!', 'The Veil Archives are open.', 'PRESS ENTER OR CLICK TO ENTER LEVEL 3');
       } else if (currentLevel === 2) {
         drawOverlay('Level 2 Complete!', 'All four flames found. The Deep Hollow is behind you.', 'CONTINUE TO UNLOCK LEVEL 03');
+      } else if (currentLevel === 3) {
+        drawOverlay('Level 3 Complete!', 'The Veil Archives are clear. Level 4 is unlocked.', 'PRESS ENTER OR CLICK TO ENTER LEVEL 4');
       } else {
-        drawOverlay('Level 3 Complete!', 'The Veil Archives are clear. Level 4 is unlocked.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 3');
+        drawOverlay('Candle Run Complete!', 'You mastered the Cinder Crucible and carried the last light home.', 'PRESS ENTER OR CLICK TO REPLAY THE FINAL LEVEL');
       }
     } else if (state === 'level3Unlocked') {
       drawOverlay('Level 3 Unlocked!', 'The Veil Archives are ready to explore.', 'PRESS ENTER OR CLICK TO BEGIN LEVEL 3');
@@ -1536,8 +1630,12 @@
         loadLevel(2);
       } else if (currentLevel === 2 && !levelThreeUnlocked) {
         unlockLevelThree();
-      } else if (currentLevel === 2 || currentLevel === 3) {
+      } else if (currentLevel === 3 && levelFourUnlocked) {
+        loadLevel(4);
+      } else if (currentLevel === 2) {
         loadLevel(3);
+      } else if (currentLevel === 3 || currentLevel === 4) {
+        loadLevel(currentLevel);
       }
       return;
     }
