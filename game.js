@@ -10,6 +10,11 @@
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
+  const MOVEMENT_KEYS = new Set([
+    'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
+    'w', 'a', 's', 'd'
+  ]);
+  const MAX_MOVE_STEP = 4;
   const characterSpriteSheet = document.createElement('canvas');
   characterSpriteSheet.width = SPRITE_FRAME_WIDTH * SPRITE_FRAME_COUNT;
   characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
@@ -131,25 +136,67 @@
   }
 
   function canOccupy(x, y) {
+    if (
+      x - player.radius < 0 ||
+      y - player.radius < 0 ||
+      x + player.radius > canvas.width ||
+      y + player.radius > canvas.height
+    ) return false;
+
     const minColumn = Math.floor((x - player.radius) / TILE);
     const maxColumn = Math.floor((x + player.radius) / TILE);
     const minRow = Math.floor((y - player.radius) / TILE);
     const maxRow = Math.floor((y + player.radius) / TILE);
     for (let row = minRow; row <= maxRow; row += 1) {
       for (let column = minColumn; column <= maxColumn; column += 1) {
-        if (isWall(column, row)) return false;
+        if (!isWall(column, row)) continue;
+        const nearestX = Math.max(column * TILE, Math.min(x, (column + 1) * TILE));
+        const nearestY = Math.max(row * TILE, Math.min(y, (row + 1) * TILE));
+        const distanceX = x - nearestX;
+        const distanceY = y - nearestY;
+        if (distanceX * distanceX + distanceY * distanceY < player.radius * player.radius) {
+          return false;
+        }
       }
     }
     return true;
   }
 
+  function moveAlongAxis(distance, axis) {
+    const steps = Math.max(1, Math.ceil(Math.abs(distance) / MAX_MOVE_STEP));
+    const step = distance / steps;
+
+    for (let index = 0; index < steps; index += 1) {
+      const nextX = player.x + (axis === 'x' ? step : 0);
+      const nextY = player.y + (axis === 'y' ? step : 0);
+      if (canOccupy(nextX, nextY)) {
+        player.x = nextX;
+        player.y = nextY;
+        continue;
+      }
+
+      let minimum = 0;
+      let maximum = 1;
+      for (let iteration = 0; iteration < 8; iteration += 1) {
+        const midpoint = (minimum + maximum) / 2;
+        const testX = player.x + (axis === 'x' ? step * midpoint : 0);
+        const testY = player.y + (axis === 'y' ? step * midpoint : 0);
+        if (canOccupy(testX, testY)) minimum = midpoint;
+        else maximum = midpoint;
+      }
+      if (axis === 'x') player.x += step * minimum;
+      else player.y += step * minimum;
+      break;
+    }
+  }
+
   function movePlayer(delta) {
-    let horizontal = Number(keysDown.has('ArrowRight') || keysDown.has('d') || keysDown.has('D')) -
-      Number(keysDown.has('ArrowLeft') || keysDown.has('a') || keysDown.has('A'));
-    let vertical = Number(keysDown.has('ArrowDown') || keysDown.has('s') || keysDown.has('S')) -
-      Number(keysDown.has('ArrowUp') || keysDown.has('w') || keysDown.has('W'));
+    let horizontal = Number(keysDown.has('arrowright') || keysDown.has('d')) -
+      Number(keysDown.has('arrowleft') || keysDown.has('a'));
+    let vertical = Number(keysDown.has('arrowdown') || keysDown.has('s')) -
+      Number(keysDown.has('arrowup') || keysDown.has('w'));
     player.moving = Boolean(horizontal || vertical);
-    player.running = player.moving && (keysDown.has('Shift') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'));
+    player.running = player.moving && keysDown.has('shift');
     if (horizontal) player.facingLeft = horizontal < 0;
     if (horizontal && vertical) {
       horizontal *= Math.SQRT1_2;
@@ -157,10 +204,8 @@
     }
 
     const speed = player.running ? player.runSpeed : player.speed;
-    const nextX = player.x + horizontal * speed * delta;
-    const nextY = player.y + vertical * speed * delta;
-    if (canOccupy(nextX, player.y)) player.x = nextX;
-    if (canOccupy(player.x, nextY)) player.y = nextY;
+    moveAlongAxis(horizontal * speed * delta, 'x');
+    moveAlongAxis(vertical * speed * delta, 'y');
   }
 
   function update(delta) {
@@ -554,18 +599,18 @@
   }
 
   window.addEventListener('keydown', (event) => {
-    const movementKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'];
-    if (movementKeys.includes(event.key)) event.preventDefault();
+    const key = event.key.toLowerCase();
+    if (MOVEMENT_KEYS.has(key)) event.preventDefault();
     if (event.key === 'Enter' && state !== 'playing') {
       if (state === 'won') resetGame();
       startGame();
       return;
     }
-    keysDown.add(event.key);
-    if (state === 'intro' && movementKeys.includes(event.key)) startGame();
+    if (MOVEMENT_KEYS.has(key) || key === 'shift') keysDown.add(key);
+    if (state === 'intro' && MOVEMENT_KEYS.has(key)) startGame();
   });
 
-  window.addEventListener('keyup', (event) => keysDown.delete(event.key));
+  window.addEventListener('keyup', (event) => keysDown.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keysDown.clear());
   canvas.addEventListener('click', () => {
     if (state === 'won') resetGame();
