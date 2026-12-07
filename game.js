@@ -20,7 +20,7 @@
     },
     2: {
       title: 'The Deep Hollow',
-      description: 'Shifting gates and patrolling wisps guard four lost flames.',
+      description: 'Follow the scattered flames through shifting gates and patrolling wisps.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -29,9 +29,9 @@
         { column: 13, row: 9 },
         { column: 19, row: 11 }
       ],
-      maxFuel: 135,
-      startingFuel: 100,
-      flameFuelBonus: 20
+      maxFuel: 60,
+      startingFuel: 38,
+      flameFuelBonus: 16
     }
   };
   const SHIFTING_WALL_CONFIGS = [
@@ -51,6 +51,8 @@
   const SHIFTING_WALL_CYCLE = SHIFTING_WALL_HOLD_OPEN * 2 +
     SHIFTING_WALL_SLIDE * 4 + SHIFTING_WALL_HOLD_CLOSED * 2;
   const LEVEL_TWO_TIME_LIMIT = 180;
+  const LOW_FUEL_WARNING_SECONDS = 18;
+  const CRITICAL_FUEL_SECONDS = 8;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -860,7 +862,7 @@
     }
   }
 
-  function drawPlayer(time, lightRadius, fuelRatio) {
+  function drawPlayer(time, lightRadius, lightIntensity) {
     let frame;
     if (!player.moving) {
       frame = Math.floor(time * 2.2) % 2;
@@ -870,10 +872,10 @@
       frame = 2 + Math.floor(time * 8) % 4;
     }
 
-    if (fuelRatio > 0) {
+    if (lightIntensity > 0) {
       const glowRadius = lightRadius * 0.58;
       const glow = context.createRadialGradient(player.x, player.y, 3, player.x, player.y, glowRadius);
-      glow.addColorStop(0, `rgba(243, 175, 99, ${0.08 + fuelRatio * 0.14})`);
+      glow.addColorStop(0, `rgba(243, 175, 99, ${0.08 + lightIntensity * 0.14})`);
       glow.addColorStop(1, 'rgba(243, 175, 99, 0)');
       context.fillStyle = glow;
       context.beginPath();
@@ -927,14 +929,21 @@
     context.fillRect(22, 48, 274, hudHeight);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
     context.strokeRect(22.5, 48.5, 273, hudHeight - 1);
-    context.fillStyle = '#a4a8ae';
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
-    context.fillText('CANDLE FUEL', 34, 64);
     const fuelRatio = candleFuel / maxCandleFuel;
+    const lowFuel = levelTwo && candleFuel <= LOW_FUEL_WARNING_SECONDS;
     const fuelTime = formatTime(candleFuel);
+    const warningPulse = 0.72 + (Math.sin(elapsed * 8) + 1) * 0.14;
+    const fuelWarningColor = candleFuel <= CRITICAL_FUEL_SECONDS
+      ? `rgba(238, 120, 103, ${warningPulse})`
+      : `rgba(240, 140, 98, ${warningPulse})`;
+    context.fillStyle = lowFuel ? fuelWarningColor : '#a4a8ae';
+    context.fillText(lowFuel ? 'LOW CANDLE FUEL' : 'CANDLE FUEL', 34, 64);
     context.textAlign = 'right';
-    context.fillStyle = fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
+    context.fillStyle = levelTwo && candleFuel <= CRITICAL_FUEL_SECONDS
+      ? '#ee7867'
+      : lowFuel ? '#f08c62' : fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
     context.font = '11px "DM Mono", monospace';
     context.fillText(fuelTime, 284, 64);
 
@@ -945,8 +954,8 @@
     context.fillRect(barX, barY, barWidth, 7);
     if (fuelRatio > 0) {
       const fuelGradient = context.createLinearGradient(barX, barY, barX + barWidth, barY);
-      fuelGradient.addColorStop(0, fuelRatio <= 0.2 ? '#d95f51' : '#d58a48');
-      fuelGradient.addColorStop(1, fuelRatio <= 0.2 ? '#f08c62' : '#f5cb79');
+      fuelGradient.addColorStop(0, lowFuel || fuelRatio <= 0.2 ? '#d95f51' : '#d58a48');
+      fuelGradient.addColorStop(1, lowFuel || fuelRatio <= 0.2 ? '#f08c62' : '#f5cb79');
       context.fillStyle = fuelGradient;
       context.fillRect(barX, barY, barWidth * fuelRatio, 7);
     }
@@ -983,6 +992,17 @@
       context.fillText(formatTime(levelTimeRemaining), 284, 128);
     }
 
+    if (lowFuel && state === 'playing') {
+      context.textAlign = 'center';
+      context.font = '10px "DM Mono", monospace';
+      context.fillStyle = candleFuel <= CRITICAL_FUEL_SECONDS ? '#ee7867' : '#f0b37b';
+      context.fillText(
+        candleFuel <= CRITICAL_FUEL_SECONDS ? 'CANDLE FADING · FIND A FLAME' : 'LOW CANDLE · FIND A FLAME',
+        canvas.width / 2,
+        42
+      );
+    }
+
     context.textAlign = 'right';
     context.font = '9px "DM Mono", monospace';
     context.fillStyle = collectedCount === flameCount ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
@@ -996,7 +1016,7 @@
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
       context.fillStyle = '#f3d09e';
-      context.fillText(message, canvas.width / 2, 42);
+      context.fillText(message, canvas.width / 2, lowFuel ? 61 : 42);
     }
     context.textAlign = 'left';
   }
@@ -1046,12 +1066,13 @@
           ]
         : [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
-            'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
+            'CARRY YOUR CANDLE — ITS LIGHT FLICKERS AS FUEL RUNS LOW',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
+            'LOW-FUEL WARNING AT 00:18 — FIND THE NEXT FLAME',
             'MAZE TIMER: REACH THE EXIT BEFORE 03:00',
             'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
             'PATROL WISPS FOLLOW FIXED ROUTES — AVOID THEIR GLOW',
-            'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
+            'FOLLOW THE FLAMES THROUGH LOOPS AND DEAD ENDS TO THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
         context.fillText(instruction, canvas.width / 2, 411 + index * 24);
@@ -1076,7 +1097,12 @@
     drawMotes(time);
 
     const fuelRatio = candleFuel / maxCandleFuel;
-    const lightRadius = Math.max(1, fuelRatio * 255);
+    const lightFlicker = currentLevel === 2 && fuelRatio <= 0.35
+      ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
+      : 1;
+    const lightIntensity = fuelRatio * lightFlicker;
+    const levelTwoLightFade = currentLevel === 2 ? 1 - lightIntensity : 0;
+    const lightRadius = Math.max(1, lightIntensity * 255);
     const darkness = context.createRadialGradient(
       player.x,
       player.y,
@@ -1085,8 +1111,8 @@
       player.y,
       lightRadius
     );
-    darkness.addColorStop(0, 'rgba(5, 7, 11, 0)');
-    darkness.addColorStop(0.62, 'rgba(5, 7, 11, 0.18)');
+    darkness.addColorStop(0, `rgba(5, 7, 11, ${levelTwoLightFade * 0.44})`);
+    darkness.addColorStop(0.62, `rgba(5, 7, 11, ${0.18 + levelTwoLightFade * 0.32})`);
     darkness.addColorStop(1, 'rgba(5, 7, 11, 0.86)');
     context.fillStyle = darkness;
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -1097,7 +1123,7 @@
     flames.forEach((flame) => {
       if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
     });
-    drawPlayer(time, lightRadius, fuelRatio);
+    drawPlayer(time, lightRadius, lightIntensity);
     drawHud();
 
     if (state === 'intro') {
