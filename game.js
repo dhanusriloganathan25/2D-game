@@ -1153,6 +1153,27 @@
     });
   }
 
+  function drawLevelThreeDarkness(radius, fuelRatio, flicker) {
+    if (fuelRatio <= 0) {
+      context.fillStyle = 'rgba(5, 4, 10, 0.99)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const centerLight = 0.98 * (0.68 + fuelRatio * 0.3) * flicker;
+    const darkness = context.createRadialGradient(
+      player.x, player.y, radius * 0.06,
+      player.x, player.y, radius
+    );
+    darkness.addColorStop(0, `rgba(5, 4, 10, ${1 - centerLight})`);
+    darkness.addColorStop(0.12, `rgba(5, 4, 10, ${0.08 + (1 - centerLight) * 0.65})`);
+    darkness.addColorStop(0.4, 'rgba(5, 4, 10, 0.52)');
+    darkness.addColorStop(0.72, 'rgba(5, 4, 10, 0.88)');
+    darkness.addColorStop(1, 'rgba(5, 4, 10, 0.99)');
+    context.fillStyle = darkness;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
   function drawOverlay(title, subtitle, prompt) {
     context.fillStyle = 'rgba(6, 8, 12, 0.58)';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -1201,7 +1222,7 @@
             'FOLLOW THE AMETHYST MARKS THROUGH SECRET SHORTCUTS',
             'ROAMING SHADES LOOP, SWEEP AND TURN THROUGH THE CORRIDORS',
             'SLIDING STONE GATES OPEN AND CLOSE THE NARROW ROUTES',
-            'DEAD ENDS AND NARROW CORRIDORS HIDE THE LONG WAY AROUND',
+            'LIGHT FADES AND REACH SHRINKS AS CANDLE FUEL RUNS LOW',
             'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
@@ -1216,6 +1237,15 @@
       state === 'won' && currentLevel === 2 && !levelThreeUnlocked
     );
     const time = elapsed;
+    const fuelRatio = candleFuel / maxCandleFuel;
+    const advancedLevel = currentLevel >= 2;
+    const lightFlicker = advancedLevel && fuelRatio <= 0.35
+      ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
+      : 1;
+    const lightIntensity = fuelRatio * lightFlicker;
+    const lightRadius = currentLevel === 3
+      ? (fuelRatio > 0 ? (92 + fuelRatio * 163) * lightFlicker : 1)
+      : Math.max(1, lightIntensity * 255);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#0d1016';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -1228,7 +1258,7 @@
           Math.hypot(
             player.x - (column + 0.5) * TILE,
             player.y - (row + 0.5) * TILE
-          ) < 176;
+          ) < (currentLevel === 3 ? lightRadius * 0.9 : 176);
         if (maze[row][column] === 1 || (isHiddenRoute && !hiddenRouteRevealed)) {
           drawWall(column, row);
         } else {
@@ -1240,34 +1270,38 @@
 
     drawMotes(time);
 
-    const fuelRatio = candleFuel / maxCandleFuel;
-    const advancedLevel = currentLevel >= 2;
-    const lightFlicker = advancedLevel && fuelRatio <= 0.35
-      ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
-      : 1;
-    const lightIntensity = fuelRatio * lightFlicker;
-    const advancedLightFade = advancedLevel ? 1 - lightIntensity : 0;
-    const lightRadius = Math.max(1, lightIntensity * 255);
-    const darkness = context.createRadialGradient(
-      player.x,
-      player.y,
-      lightRadius * 0.18,
-      player.x,
-      player.y,
-      lightRadius
-    );
-    darkness.addColorStop(0, `rgba(5, 7, 11, ${advancedLightFade * 0.44})`);
-    darkness.addColorStop(0.62, `rgba(5, 7, 11, ${0.18 + advancedLightFade * 0.32})`);
-    darkness.addColorStop(1, 'rgba(5, 7, 11, 0.86)');
-    context.fillStyle = darkness;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (currentLevel === 3) {
+      drawShiftingWalls(time);
+      drawMovingHazards(time);
+      drawExit(time);
+      flames.forEach((flame) => {
+        if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
+      });
+      drawLevelThreeDarkness(lightRadius, fuelRatio, lightFlicker);
+    } else {
+      const advancedLightFade = advancedLevel ? 1 - lightIntensity : 0;
+      const darkness = context.createRadialGradient(
+        player.x,
+        player.y,
+        lightRadius * 0.18,
+        player.x,
+        player.y,
+        lightRadius
+      );
+      darkness.addColorStop(0, `rgba(5, 7, 11, ${advancedLightFade * 0.44})`);
+      darkness.addColorStop(0.62, `rgba(5, 7, 11, ${0.18 + advancedLightFade * 0.32})`);
+      darkness.addColorStop(1, 'rgba(5, 7, 11, 0.86)');
+      context.fillStyle = darkness;
+      context.fillRect(0, 0, canvas.width, canvas.height);
 
-    drawShiftingWalls(time);
-    drawMovingHazards(time);
-    drawExit(time);
-    flames.forEach((flame) => {
-      if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
-    });
+      drawShiftingWalls(time);
+      drawMovingHazards(time);
+      drawExit(time);
+      flames.forEach((flame) => {
+        if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
+      });
+    }
+
     drawPlayer(time, lightRadius, lightIntensity);
     drawHud();
 
