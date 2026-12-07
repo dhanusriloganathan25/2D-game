@@ -15,9 +15,17 @@
         <span>CANDLE <b>RUN</b></span>
       </a>
       <div class="chapter"><span class="live-dot"></span> <span id="level-label">LEVEL 01 · TUTORIAL</span></div>
-      <button class="sound-button" id="restart-button" type="button" aria-label="Restart game">
-        <span aria-hidden="true">↻</span> RESTART
-      </button>
+      <div class="header-actions">
+        <button class="sound-button" id="menu-button" type="button" aria-label="Open main menu">
+          <span aria-hidden="true">☰</span><span class="button-label">MENU</span>
+        </button>
+        <button class="sound-button" id="sound-toggle-button" type="button" aria-label="Turn sound off" aria-pressed="true">
+          <span aria-hidden="true">♫</span><span class="button-label" id="sound-button-label">SOUND ON</span>
+        </button>
+        <button class="sound-button" id="restart-button" type="button" aria-label="Restart current level">
+          <span aria-hidden="true">↻</span><span class="button-label">RESTART</span>
+        </button>
+      </div>
     </header>
 
     <section class="game-panel" aria-label="Candle Run game">
@@ -33,10 +41,23 @@
       </div>
 
       <div class="canvas-frame">
-        <canvas id="game-canvas" width="960" height="600" aria-label="Candle Run maze. Use WASD or arrow keys and hold Shift to run. Carry the candle, manage its fuel, collect flames to refill, avoid the shifting stone gates and patrolling wisps in Level 2, and navigate Level 3's looping shades, sliding gates, and two 13-second sigil trials. Level 3 candlelight dims with fuel; its flames refill the candle and set respawn checkpoints. Level 4 is the Cinder Crucible, a dark maze of four connected sectors, hidden ashways, five staggered shutters, and furnace wisps that loop, sweep, and turn through narrow routes. Level 4 begins with 11 seconds of fuel, gains up to 2 seconds per flame, and has shrinking flickering light with warnings at 7 and 2 seconds. A separate 90-second deadline expires while all six flames and the exit remain to be found.">
+        <canvas id="game-canvas" width="960" height="600" aria-label="Candle Run maze. Use WASD or arrow keys and hold Shift to run. Carry the candle, manage its fuel, collect flames to refill, avoid the shifting stone gates and patrolling wisps in Level 2, and navigate Level 3's looping shades, sliding gates, and two 13-second sigil trials. Level 3 candlelight dims with fuel; its flames refill the candle and set respawn checkpoints. Level 4 is the Cinder Crucible, a dark maze of four connected sectors, hidden ashways, five staggered shutters, and furnace wisps that loop, sweep, and turn through narrow routes. Level 4 begins with 11 seconds of fuel, gains up to 2 seconds per flame, and has shrinking flickering light with warnings at 7 and 2 seconds. A separate 90-second deadline expires while all six flames and the exit remain to be found. Press Escape to pause and open the main menu; use the header sound button to toggle sound effects.">
           Your browser does not support the HTML canvas element.
         </canvas>
         <div class="canvas-vignette" aria-hidden="true"></div>
+        <div id="main-menu-overlay" class="main-menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title" aria-describedby="menu-description" hidden>
+          <section class="main-menu-card">
+            <p class="menu-eyebrow">FOUR MAZES · ONE FLICKERING LIGHT</p>
+            <h2 id="menu-title">Candle Run</h2>
+            <p id="menu-description" class="menu-description">Choose an unlocked level, gather every flame, and find the exit before your light fades.</p>
+            <div id="level-select" class="level-select" role="group" aria-label="Choose a level"></div>
+            <div class="menu-actions">
+              <button id="menu-resume-button" class="menu-resume-button" type="button" hidden>RESUME GAME</button>
+              <button id="menu-start-button" class="menu-start-button" type="button">START LEVEL 01</button>
+            </div>
+            <p class="menu-hint">WASD / ARROWS TO MOVE · SHIFT TO RUN · ESC TO MENU</p>
+          </section>
+        </div>
         <button id="continue-button" class="continue-button" type="button" aria-label="Unlock Level 3" hidden>
           UNLOCK LEVEL 03 <span aria-hidden="true">→</span>
         </button>

@@ -2,6 +2,13 @@
   const canvas = document.getElementById('game-canvas');
   const context = canvas.getContext('2d');
   const restartButton = document.getElementById('restart-button');
+  const menuButton = document.getElementById('menu-button');
+  const soundToggleButton = document.getElementById('sound-toggle-button');
+  const soundButtonLabel = document.getElementById('sound-button-label');
+  const menuOverlay = document.getElementById('main-menu-overlay');
+  const levelSelect = document.getElementById('level-select');
+  const menuStartButton = document.getElementById('menu-start-button');
+  const menuResumeButton = document.getElementById('menu-resume-button');
   const continueButton = document.getElementById('continue-button');
   const victoryOverlay = document.getElementById('victory-overlay');
   const victoryLevelList = document.getElementById('victory-level-list');
@@ -72,6 +79,19 @@
       startingFuel: 11,
       flameFuelBonus: 2
     }
+  };
+  const LEVEL_SELECT_DETAILS = {
+    1: 'STARTER MAZE · 2 FLAMES · LEARN THE LIGHT',
+    2: 'SHIFTING GATES · PATROL WISPS · 03:00 TIMER',
+    3: 'CHECKPOINT FLAMES · SIGIL TRIALS · VEIL MAZE',
+    4: 'FIVE SHUTTERS · SIX FLAMES · 01:30 DEADLINE'
+  };
+  const SOUND_PATTERNS = {
+    click: [[440, 0.05, 'triangle', 0]],
+    start: [[392, 0.09, 'sine', 0], [523, 0.13, 'sine', 0.07]],
+    collect: [[659, 0.08, 'triangle', 0], [880, 0.12, 'sine', 0.06]],
+    complete: [[523, 0.12, 'sine', 0], [659, 0.12, 'sine', 0.1], [784, 0.2, 'sine', 0.2]],
+    fail: [[330, 0.12, 'triangle', 0], [220, 0.2, 'sine', 0.08]]
   };
   const SHIFTING_WALL_CONFIGS = [
     { column: 7, row: 6, axis: 'x', phase: 0 },
@@ -198,6 +218,9 @@
     facingLeft: false
   };
   const keysDown = new Set();
+  const audioSupported = typeof window.AudioContext === 'function';
+  let audioContext = null;
+  let soundEnabled = audioSupported;
   const motes = Array.from({ length: 60 }, (_, index) => ({
     x: ((index * 167 + 41) % 937) + 10,
     y: ((index * 293 + 83) % 577) + 10,
@@ -206,6 +229,9 @@
   }));
   let state = 'intro';
   let currentLevel = 1;
+  let selectedLevel = 1;
+  let menuReturnState = 'menu';
+  let menuOverlayShown = false;
   let levelThreeUnlocked = false;
   let levelFourUnlocked = false;
   const completedLevels = Array(5).fill(false);
@@ -529,6 +555,172 @@
     return new Intl.NumberFormat('en-US').format(score);
   }
 
+  function updateSoundControl() {
+    soundToggleButton.disabled = !audioSupported;
+    soundToggleButton.setAttribute('aria-pressed', String(soundEnabled));
+    soundToggleButton.setAttribute(
+      'aria-label',
+      audioSupported
+        ? soundEnabled ? 'Turn sound off' : 'Turn sound on'
+        : 'Sound effects are not supported'
+    );
+    soundButtonLabel.textContent = audioSupported
+      ? soundEnabled ? 'SOUND ON' : 'SOUND OFF'
+      : 'NO SOUND';
+  }
+
+  function playSound(name) {
+    if (!soundEnabled) return;
+    if (!audioContext) audioContext = new window.AudioContext();
+    if (audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {
+        soundEnabled = false;
+        updateSoundControl();
+      });
+    }
+
+    const pattern = SOUND_PATTERNS[name];
+    if (!pattern) return;
+
+    pattern.forEach(([frequency, duration, waveform, delay]) => {
+      const startAt = audioContext.currentTime + delay;
+      const oscillator = audioContext.createOscillator();
+      const volume = audioContext.createGain();
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      volume.gain.setValueAtTime(0.0001, startAt);
+      volume.gain.exponentialRampToValueAtTime(0.035, startAt + 0.012);
+      volume.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(volume);
+      volume.connect(audioContext.destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration);
+    });
+  }
+
+  function isLevelUnlocked(levelNumber) {
+    if (levelNumber === 1) return true;
+    if (levelNumber === 2) return completedLevels[1];
+    if (levelNumber === 3) return levelThreeUnlocked;
+    if (levelNumber === 4) return levelFourUnlocked;
+    return false;
+  }
+
+  function updateSelectedLevel() {
+    menuStartButton.textContent = `START LEVEL 0${selectedLevel}`;
+    levelSelect.querySelectorAll('.level-option').forEach((option) => {
+      const isSelected = Number(option.dataset.level) === selectedLevel;
+      option.classList.toggle('is-selected', isSelected);
+      option.setAttribute('aria-pressed', String(isSelected));
+    });
+  }
+
+  function renderLevelSelector() {
+    levelSelect.textContent = '';
+    for (let levelNumber = 1; levelNumber <= 4; levelNumber += 1) {
+      const unlocked = isLevelUnlocked(levelNumber);
+      const option = document.createElement('button');
+      const name = document.createElement('span');
+      const status = document.createElement('span');
+      const description = document.createElement('small');
+      option.type = 'button';
+      option.className = 'level-option';
+      option.dataset.level = String(levelNumber);
+      option.disabled = !unlocked;
+      option.setAttribute('aria-pressed', String(levelNumber === selectedLevel));
+      option.setAttribute(
+        'aria-label',
+        `Level ${levelNumber}, ${LEVELS[levelNumber].title}, ${
+          completedLevels[levelNumber] ? 'complete' : unlocked ? 'available' : 'locked'
+        }`
+      );
+      if (levelNumber === selectedLevel) option.classList.add('is-selected');
+      name.className = 'level-option-name';
+      name.textContent = `LEVEL 0${levelNumber} · ${LEVELS[levelNumber].title.toUpperCase()}`;
+      status.className = 'level-option-status';
+      status.textContent = completedLevels[levelNumber]
+        ? 'COMPLETE'
+        : unlocked ? 'AVAILABLE' : 'LOCKED';
+      description.className = 'level-option-description';
+      description.textContent = LEVEL_SELECT_DETAILS[levelNumber];
+      option.append(name, status, description);
+      option.addEventListener('click', () => {
+        selectedLevel = levelNumber;
+        updateSelectedLevel();
+        playSound('click');
+      });
+      levelSelect.appendChild(option);
+    }
+    updateSelectedLevel();
+  }
+
+  function renderMainMenu() {
+    if (isLevelUnlocked(currentLevel)) selectedLevel = currentLevel;
+    else selectedLevel = 1;
+    renderLevelSelector();
+    menuResumeButton.hidden = menuReturnState === 'menu';
+    menuResumeButton.textContent = menuReturnState === 'playing'
+      ? 'RESUME GAME'
+      : 'BACK TO GAME';
+  }
+
+  function syncMainMenuOverlay() {
+    const shouldShow = state === 'menu';
+    restartButton.hidden = shouldShow && menuReturnState === 'menu';
+    if (shouldShow === menuOverlayShown) return;
+    menuOverlayShown = shouldShow;
+
+    if (shouldShow) {
+      menuOverlay.hidden = false;
+      menuButton.setAttribute(
+        'aria-label',
+        menuReturnState === 'menu' ? 'Main menu is open' : 'Close menu and return to the game'
+      );
+      window.requestAnimationFrame(() => {
+        if (state !== 'menu') return;
+        menuOverlay.classList.add('is-visible');
+        menuStartButton.focus({ preventScroll: true });
+      });
+      return;
+    }
+
+    menuOverlay.classList.remove('is-visible');
+    menuStartButton.blur();
+    window.setTimeout(() => {
+      if (state !== 'menu') menuOverlay.hidden = true;
+    }, 390);
+    menuButton.setAttribute('aria-label', 'Open main menu');
+  }
+
+  function startSelectedLevel() {
+    if (state !== 'menu' || !isLevelUnlocked(selectedLevel)) return;
+    playSound('start');
+    loadLevel(selectedLevel);
+  }
+
+  function resumeFromMenu() {
+    if (state !== 'menu' || menuReturnState === 'menu') return;
+    state = menuReturnState;
+    lastFrame = 0;
+    keysDown.clear();
+    player.moving = false;
+    player.running = false;
+    playSound('click');
+  }
+
+  function openMainMenu() {
+    if (state === 'menu') return;
+    menuReturnState = state;
+    if (state === 'playing') {
+      keysDown.clear();
+      player.moving = false;
+      player.running = false;
+    }
+    state = 'menu';
+    renderMainMenu();
+    playSound('click');
+  }
+
   function recordLevelCompletion() {
     if (completedLevels[currentLevel]) return;
 
@@ -539,6 +731,7 @@
     levelScores[currentLevel] = LEVEL_COMPLETION_POINTS +
       collectedCount * FLAME_POINTS + fuelPoints + timerPoints;
     completedLevels[currentLevel] = true;
+    playSound('complete');
   }
 
   function renderVictoryScreen() {
@@ -598,6 +791,7 @@
     if (state === 'intro') {
       state = 'playing';
       lastFrame = 0;
+      playSound('start');
     }
   }
 
@@ -855,6 +1049,7 @@
       player.moving = false;
       player.running = false;
       keysDown.clear();
+      playSound('fail');
       return;
     }
 
@@ -863,6 +1058,7 @@
         flame.collected = true;
         collectedCount += 1;
         candleFuel = Math.min(maxCandleFuel, candleFuel + flameFuelBonus);
+        playSound('collect');
         if (currentLevel === 3) {
           checkpoint.x = flame.x;
           checkpoint.y = flame.y;
@@ -890,6 +1086,7 @@
       player.moving = false;
       player.running = false;
       keysDown.clear();
+      playSound('fail');
       return;
     }
 
@@ -1700,6 +1897,7 @@
   }
 
   function draw() {
+    syncMainMenuOverlay();
     syncVictoryOverlay();
     continueButton.hidden = !(
       state === 'won' && currentLevel === 2 && !levelThreeUnlocked
@@ -1864,6 +2062,7 @@
     levelThreeUnlocked = true;
     state = 'level3Unlocked';
     levelLabel.textContent = 'LEVEL 03 · UNLOCKED';
+    playSound('click');
     draw();
   }
 
@@ -1878,7 +2077,20 @@
 
   window.addEventListener('keydown', (event) => {
     const key = event.key.toLowerCase();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (state === 'menu') resumeFromMenu();
+      else openMainMenu();
+      return;
+    }
     if (MOVEMENT_KEYS.has(key)) event.preventDefault();
+    if (event.key === 'Enter' && state === 'menu') {
+      if (event.target === document.body) {
+        event.preventDefault();
+        startSelectedLevel();
+      }
+      return;
+    }
     if (event.key === 'Enter' && state !== 'playing') {
       event.preventDefault();
       continueFromOverlay();
@@ -1891,14 +2103,33 @@
   window.addEventListener('keyup', (event) => keysDown.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keysDown.clear());
   canvas.addEventListener('click', continueFromOverlay);
+  menuButton.addEventListener('click', () => {
+    if (state === 'menu') resumeFromMenu();
+    else openMainMenu();
+  });
+  soundToggleButton.addEventListener('click', () => {
+    if (!audioSupported) return;
+    soundEnabled = !soundEnabled;
+    updateSoundControl();
+    if (soundEnabled) playSound('click');
+  });
+  menuStartButton.addEventListener('click', startSelectedLevel);
+  menuResumeButton.addEventListener('click', resumeFromMenu);
   continueButton.addEventListener('click', (event) => {
     event.stopPropagation();
     unlockLevelThree();
   });
   victoryRestartButton.addEventListener('click', restartCampaign);
-  restartButton.addEventListener('click', resetGame);
+  restartButton.addEventListener('click', () => {
+    playSound('click');
+    resetGame();
+  });
 
   createCharacterSpriteSheet();
   loadLevel(1);
+  state = 'menu';
+  renderMainMenu();
+  updateSoundControl();
+  draw();
   requestAnimationFrame(loop);
 })();
