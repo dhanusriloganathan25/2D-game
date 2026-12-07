@@ -82,7 +82,7 @@ a {
 }
 
 .live-dot,
-.canvas-tag span {
+.canvas-tag > span:first-child {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -249,7 +249,7 @@ h1 span {
   gap: 8px;
 }
 
-.canvas-tag span {
+.canvas-tag > span:first-child {
   width: 5px;
   height: 5px;
 }

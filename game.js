@@ -4,6 +4,7 @@
   const restartButton = document.getElementById('restart-button');
   const continueButton = document.getElementById('continue-button');
   const levelLabel = document.getElementById('level-label');
+  const environmentLabel = document.getElementById('environment-label');
 
   const TILE = 40;
   const COLUMNS = 24;
@@ -32,6 +33,22 @@
       ],
       maxFuel: 60,
       startingFuel: 38,
+      flameFuelBonus: 16
+    },
+    3: {
+      title: 'The Veil Archives',
+      description: 'Search the buried archives for five flames and hidden passages.',
+      start: { x: 2 * TILE, y: 11.5 * TILE },
+      exit: { x: 22.5 * TILE, y: 1.5 * TILE },
+      flames: [
+        { column: 5, row: 11 },
+        { column: 9, row: 9 },
+        { column: 13, row: 7 },
+        { column: 17, row: 11 },
+        { column: 19, row: 3 }
+      ],
+      maxFuel: 68,
+      startingFuel: 42,
       flameFuelBonus: 16
     }
   };
@@ -73,6 +90,7 @@
   characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
   const flames = [];
+  const hiddenRouteCells = new Set();
   const shiftingWalls = [];
   const movingHazards = [];
   const exit = { x: 0, y: 0 };
@@ -131,8 +149,7 @@
     for (let row = 11; row <= 12; row += 1) carve(15, row);
   }
 
-  function makeLevelTwoMaze() {
-    let seed = 39281;
+  function makeGeneratedMaze(seed, visibleLoopCount, hiddenRouteCount) {
     const random = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
@@ -196,7 +213,19 @@
       const swapIndex = Math.floor(random() * (index + 1));
       [loopWalls[index], loopWalls[swapIndex]] = [loopWalls[swapIndex], loopWalls[index]];
     }
-    loopWalls.slice(0, 10).forEach(({ column, row }) => carve(column, row));
+    loopWalls.slice(0, visibleLoopCount).forEach(({ column, row }) => carve(column, row));
+    loopWalls.slice(visibleLoopCount, visibleLoopCount + hiddenRouteCount).forEach(({ column, row }) => {
+      carve(column, row);
+      hiddenRouteCells.add(`${column},${row}`);
+    });
+  }
+
+  function makeLevelTwoMaze() {
+    makeGeneratedMaze(39281, 10, 0);
+  }
+
+  function makeLevelThreeMaze() {
+    makeGeneratedMaze(94, 0, 3);
   }
 
   function getShiftingWallOffset(clock) {
@@ -288,8 +317,10 @@
     maxCandleFuel = level.maxFuel;
     startingCandleFuel = level.startingFuel;
     flameFuelBonus = level.flameFuelBonus;
+    hiddenRouteCells.clear();
     if (levelNumber === 1) makeLevelOneMaze();
-    else makeLevelTwoMaze();
+    else if (levelNumber === 2) makeLevelTwoMaze();
+    else makeLevelThreeMaze();
 
     flames.length = 0;
     level.flames.forEach((flame) => {
@@ -334,7 +365,10 @@
     messageUntil = 0;
     keysDown.clear();
     state = 'intro';
-    levelLabel.textContent = levelNumber === 1 ? 'LEVEL 01 · TUTORIAL' : 'LEVEL 02 · THE DEEP HOLLOW';
+    levelLabel.textContent = levelNumber === 1
+      ? 'LEVEL 01 · TUTORIAL'
+      : levelNumber === 2 ? 'LEVEL 02 · THE DEEP HOLLOW' : 'LEVEL 03 · THE VEIL ARCHIVES';
+    environmentLabel.textContent = `LIVE FEED · ${level.title.toUpperCase()}`;
     draw();
   }
 
@@ -581,14 +615,21 @@
     const x = column * TILE;
     const y = row * TILE;
     const levelTwo = currentLevel === 2;
-    context.fillStyle = levelTwo
-      ? ((column + row) % 2 === 0 ? '#131d26' : '#17232c')
-      : ((column + row) % 2 === 0 ? '#171a20' : '#15181e');
+    const levelThree = currentLevel === 3;
+    context.fillStyle = levelThree
+      ? ((column + row) % 2 === 0 ? '#1b1723' : '#211a2a')
+      : levelTwo
+        ? ((column + row) % 2 === 0 ? '#131d26' : '#17232c')
+        : ((column + row) % 2 === 0 ? '#171a20' : '#15181e');
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = levelTwo ? 'rgba(121, 177, 190, 0.045)' : 'rgba(177, 180, 187, 0.025)';
+    context.strokeStyle = levelThree
+      ? 'rgba(185, 143, 205, 0.055)'
+      : levelTwo ? 'rgba(121, 177, 190, 0.045)' : 'rgba(177, 180, 187, 0.025)';
     context.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
     if ((column * 7 + row * 13) % 9 === 0) {
-      context.fillStyle = levelTwo ? 'rgba(120, 194, 193, 0.1)' : 'rgba(190, 186, 172, 0.055)';
+      context.fillStyle = levelThree
+        ? 'rgba(191, 142, 219, 0.13)'
+        : levelTwo ? 'rgba(120, 194, 193, 0.1)' : 'rgba(190, 186, 172, 0.055)';
       context.fillRect(x + 7 + (column % 4) * 5, y + 12 + (row % 3) * 5, 2, 2);
     }
   }
@@ -598,21 +639,42 @@
     const y = row * TILE;
     const gradient = context.createLinearGradient(x, y, x + TILE, y + TILE);
     const levelTwo = currentLevel === 2;
-    gradient.addColorStop(0, levelTwo ? '#31434b' : '#30343d');
-    gradient.addColorStop(0.55, levelTwo ? '#25343d' : '#252932');
-    gradient.addColorStop(1, levelTwo ? '#1b2931' : '#1d2129');
+    const levelThree = currentLevel === 3;
+    gradient.addColorStop(0, levelThree ? '#49394f' : levelTwo ? '#31434b' : '#30343d');
+    gradient.addColorStop(0.55, levelThree ? '#342a3d' : levelTwo ? '#25343d' : '#252932');
+    gradient.addColorStop(1, levelThree ? '#211c2b' : levelTwo ? '#1b2931' : '#1d2129');
     context.fillStyle = gradient;
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = levelTwo ? 'rgba(111, 178, 181, 0.16)' : 'rgba(154, 161, 172, 0.09)';
+    context.strokeStyle = levelThree
+      ? 'rgba(188, 151, 210, 0.19)'
+      : levelTwo ? 'rgba(111, 178, 181, 0.16)' : 'rgba(154, 161, 172, 0.09)';
     context.strokeRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
-    context.fillStyle = levelTwo ? 'rgba(154, 214, 205, 0.09)' : 'rgba(214, 218, 223, 0.055)';
+    context.fillStyle = levelThree
+      ? 'rgba(204, 172, 222, 0.11)'
+      : levelTwo ? 'rgba(154, 214, 205, 0.09)' : 'rgba(214, 218, 223, 0.055)';
     context.fillRect(x + 5, y + 5, TILE - 10, 2);
     context.fillStyle = 'rgba(0, 0, 0, 0.16)';
     context.fillRect(x + 5, y + TILE - 7, TILE - 10, 2);
     if ((column + row * 3) % 4 === 0) {
-      context.fillStyle = levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
+      context.fillStyle = levelThree
+        ? 'rgba(208, 164, 230, 0.25)'
+        : levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
       context.fillRect(x + 9 + (row % 3) * 5, y + 14 + (column % 2) * 7, 2, 2);
     }
+  }
+
+  function drawHiddenRoute(column, row) {
+    const x = column * TILE;
+    const y = row * TILE;
+    context.strokeStyle = 'rgba(205, 161, 227, 0.55)';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(x + 20, y + 11);
+    context.lineTo(x + 27, y + 20);
+    context.lineTo(x + 20, y + 29);
+    context.lineTo(x + 13, y + 20);
+    context.closePath();
+    context.stroke();
   }
 
   function drawShiftingWalls(time) {
@@ -926,6 +988,7 @@
 
   function drawHud() {
     const levelTwo = currentLevel === 2;
+    const advancedLevel = currentLevel >= 2;
     const hudHeight = levelTwo ? 96 : 62;
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
     context.fillRect(22, 48, 274, hudHeight);
@@ -934,7 +997,7 @@
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
     const fuelRatio = candleFuel / maxCandleFuel;
-    const lowFuel = levelTwo && candleFuel <= LOW_FUEL_WARNING_SECONDS;
+    const lowFuel = advancedLevel && candleFuel <= LOW_FUEL_WARNING_SECONDS;
     const fuelTime = formatTime(candleFuel);
     const warningPulse = 0.72 + (Math.sin(elapsed * 8) + 1) * 0.14;
     const fuelWarningColor = candleFuel <= CRITICAL_FUEL_SECONDS
@@ -943,7 +1006,7 @@
     context.fillStyle = lowFuel ? fuelWarningColor : '#a4a8ae';
     context.fillText(lowFuel ? 'LOW CANDLE FUEL' : 'CANDLE FUEL', 34, 64);
     context.textAlign = 'right';
-    context.fillStyle = levelTwo && candleFuel <= CRITICAL_FUEL_SECONDS
+    context.fillStyle = advancedLevel && candleFuel <= CRITICAL_FUEL_SECONDS
       ? '#ee7867'
       : lowFuel ? '#f08c62' : fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
     context.font = '11px "DM Mono", monospace';
@@ -1013,6 +1076,10 @@
       context.textAlign = 'left';
       context.fillStyle = 'rgba(130, 202, 195, 0.82)';
       context.fillText('PATROL WISPS + SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
+    } else if (currentLevel === 3) {
+      context.textAlign = 'left';
+      context.fillStyle = 'rgba(194, 154, 216, 0.82)';
+      context.fillText('VEILED PASSAGES · FOLLOW THE AMETHYST MARKS', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
@@ -1044,7 +1111,9 @@
     context.textAlign = 'center';
     context.fillStyle = '#e9a85d';
     context.font = '10px "DM Mono", monospace';
-    const levelHeading = currentLevel === 1 ? 'LEVEL 1 · TUTORIAL' : 'LEVEL 2 · THE DEEP HOLLOW';
+    const levelHeading = currentLevel === 1
+      ? 'LEVEL 1 · TUTORIAL'
+      : currentLevel === 2 ? 'LEVEL 2 · THE DEEP HOLLOW' : 'LEVEL 3 · THE VEIL ARCHIVES';
     const overlayHeading = state === 'intro'
       ? levelHeading
       : state === 'level3Unlocked' ? 'LEVEL 03 · UNLOCKED' : `LEVEL ${currentLevel} · CANDLE RUN`;
@@ -1068,7 +1137,7 @@
             'FUEL DRAINS OVER TIME — COLLECT TWO FLAMES TO REFILL',
             'FIND BOTH FLAMES, THEN FOLLOW THE LIGHT TO THE EXIT'
           ]
-        : [
+        : currentLevel === 2 ? [
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             'CARRY YOUR CANDLE — ITS LIGHT FLICKERS AS FUEL RUNS LOW',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
@@ -1077,6 +1146,13 @@
             'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
             'PATROL WISPS FOLLOW FIXED ROUTES — AVOID THEIR GLOW',
             'FOLLOW THE FLAMES THROUGH LOOPS AND DEAD ENDS TO THE EXIT'
+          ] : [
+            'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
+            'FIND FIVE FLAMES IN THE VEIL ARCHIVES',
+            'SOME WALLS HIDE PASSAGES — LET YOUR LIGHT REVEAL THEM',
+            'FOLLOW THE AMETHYST MARKS THROUGH SECRET SHORTCUTS',
+            'DEAD ENDS AND NARROW CORRIDORS HIDE THE LONG WAY AROUND',
+            'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
         context.fillText(instruction, canvas.width / 2, 411 + index * 24);
@@ -1096,19 +1172,31 @@
 
     for (let row = 0; row < ROWS; row += 1) {
       for (let column = 0; column < COLUMNS; column += 1) {
-        if (maze[row][column] === 1) drawWall(column, row);
-        else drawFloor(column, row);
+        const hiddenRouteKey = `${column},${row}`;
+        const isHiddenRoute = hiddenRouteCells.has(hiddenRouteKey);
+        const hiddenRouteRevealed = isHiddenRoute &&
+          Math.hypot(
+            player.x - (column + 0.5) * TILE,
+            player.y - (row + 0.5) * TILE
+          ) < 176;
+        if (maze[row][column] === 1 || (isHiddenRoute && !hiddenRouteRevealed)) {
+          drawWall(column, row);
+        } else {
+          drawFloor(column, row);
+          if (hiddenRouteRevealed) drawHiddenRoute(column, row);
+        }
       }
     }
 
     drawMotes(time);
 
     const fuelRatio = candleFuel / maxCandleFuel;
-    const lightFlicker = currentLevel === 2 && fuelRatio <= 0.35
+    const advancedLevel = currentLevel >= 2;
+    const lightFlicker = advancedLevel && fuelRatio <= 0.35
       ? 0.78 + 0.22 * ((Math.sin(elapsed * 18) + 1) / 2)
       : 1;
     const lightIntensity = fuelRatio * lightFlicker;
-    const levelTwoLightFade = currentLevel === 2 ? 1 - lightIntensity : 0;
+    const advancedLightFade = advancedLevel ? 1 - lightIntensity : 0;
     const lightRadius = Math.max(1, lightIntensity * 255);
     const darkness = context.createRadialGradient(
       player.x,
@@ -1118,8 +1206,8 @@
       player.y,
       lightRadius
     );
-    darkness.addColorStop(0, `rgba(5, 7, 11, ${levelTwoLightFade * 0.44})`);
-    darkness.addColorStop(0.62, `rgba(5, 7, 11, ${0.18 + levelTwoLightFade * 0.32})`);
+    darkness.addColorStop(0, `rgba(5, 7, 11, ${advancedLightFade * 0.44})`);
+    darkness.addColorStop(0.62, `rgba(5, 7, 11, ${0.18 + advancedLightFade * 0.32})`);
     darkness.addColorStop(1, 'rgba(5, 7, 11, 0.86)');
     context.fillStyle = darkness;
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -1139,13 +1227,15 @@
     } else if (state === 'won') {
       if (currentLevel === 1) {
         drawOverlay('Level 1 Complete!', 'You found both flames and reached the exit.', 'PRESS ENTER OR CLICK FOR LEVEL 2');
-      } else if (levelThreeUnlocked) {
-        drawOverlay('Level 2 Complete!', 'Level 3 is already unlocked.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
-      } else {
+      } else if (currentLevel === 2 && levelThreeUnlocked) {
+        drawOverlay('Level 2 Complete!', 'The Veil Archives are open.', 'PRESS ENTER OR CLICK TO ENTER LEVEL 3');
+      } else if (currentLevel === 2) {
         drawOverlay('Level 2 Complete!', 'All four flames found. The Deep Hollow is behind you.', 'CONTINUE TO UNLOCK LEVEL 03');
+      } else {
+        drawOverlay('Level 3 Complete!', 'You found your way through the Veil Archives.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 3');
       }
     } else if (state === 'level3Unlocked') {
-      drawOverlay('Level 3 Unlocked!', 'You conquered the Deep Hollow.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
+      drawOverlay('Level 3 Unlocked!', 'The Veil Archives are ready to explore.', 'PRESS ENTER OR CLICK TO BEGIN LEVEL 3');
     } else if (state === 'lost') {
       drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO RETRY THIS LEVEL');
     } else if (state === 'timeup') {
@@ -1157,11 +1247,10 @@
     if (state === 'won') {
       if (currentLevel === 1) {
         loadLevel(2);
-      } else if (levelThreeUnlocked) {
-        loadLevel(2);
-        startGame();
-      } else {
+      } else if (currentLevel === 2 && !levelThreeUnlocked) {
         unlockLevelThree();
+      } else if (currentLevel === 2 || currentLevel === 3) {
+        loadLevel(3);
       }
       return;
     }
@@ -1176,8 +1265,7 @@
       return;
     }
     if (state === 'level3Unlocked') {
-      loadLevel(2);
-      startGame();
+      loadLevel(3);
       return;
     }
     startGame();
