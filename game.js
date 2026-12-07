@@ -2,22 +2,46 @@
   const canvas = document.getElementById('game-canvas');
   const context = canvas.getContext('2d');
   const restartButton = document.getElementById('restart-button');
+  const levelLabel = document.getElementById('level-label');
 
   const TILE = 40;
   const COLUMNS = 24;
   const ROWS = 15;
-  const FLAME_COUNT = 2;
-  const MAX_CANDLE_FUEL = 150;
-  const STARTING_CANDLE_FUEL = 120;
-  const FLAME_FUEL_BONUS = 24;
+  const LEVELS = {
+    1: {
+      title: 'The Candle Path',
+      description: 'A quiet maze to learn the light.',
+      start: { x: 2 * TILE, y: 11.5 * TILE },
+      exit: { x: 22.5 * TILE, y: 1.5 * TILE },
+      flames: [{ column: 5, row: 11 }, { column: 15, row: 10 }],
+      maxFuel: 150,
+      startingFuel: 120,
+      flameFuelBonus: 24
+    },
+    2: {
+      title: 'The Deep Hollow',
+      description: 'Loops, dead ends, and four flames to find.',
+      start: { x: 2 * TILE, y: 11.5 * TILE },
+      exit: { x: 22.5 * TILE, y: 1.5 * TILE },
+      flames: [
+        { column: 5, row: 3 },
+        { column: 9, row: 5 },
+        { column: 13, row: 9 },
+        { column: 19, row: 11 }
+      ],
+      maxFuel: 135,
+      startingFuel: 100,
+      flameFuelBonus: 20
+    }
+  };
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
-  const SPRITE_WIDTH = 32;
-  const SPRITE_HEIGHT = 40;
+  const SPRITE_WIDTH = 28;
+  const SPRITE_HEIGHT = 34;
   // Match the visible sprite silhouette without including transparent frame padding.
-  const HITBOX_HALF_WIDTH = 13;
-  const HITBOX_HALF_HEIGHT = 17;
+  const HITBOX_HALF_WIDTH = 10;
+  const HITBOX_HALF_HEIGHT = 11;
   const HITBOX_OFFSET_Y = -1.5;
   const MOVEMENT_KEYS = new Set([
     'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
@@ -28,15 +52,8 @@
   characterSpriteSheet.width = SPRITE_FRAME_WIDTH * SPRITE_FRAME_COUNT;
   characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
-  const flames = [
-    { column: 5, row: 11 },
-    { column: 15, row: 10 }
-  ].map((flame) => ({
-    x: (flame.column + 0.5) * TILE,
-    y: (flame.row + 0.5) * TILE,
-    collected: false
-  }));
-  const exit = { x: 22.5 * TILE, y: 1.5 * TILE };
+  const flames = [];
+  const exit = { x: 0, y: 0 };
   const player = {
     x: 2 * TILE,
     y: 11.5 * TILE,
@@ -54,14 +71,19 @@
     size: index % 5 === 0 ? 1.5 : 0.8
   }));
   let state = 'intro';
+  let currentLevel = 1;
   let lastFrame = 0;
   let elapsed = 0;
   let collectedCount = 0;
-  let candleFuel = STARTING_CANDLE_FUEL;
+  let flameCount = 0;
+  let maxCandleFuel = 0;
+  let startingCandleFuel = 0;
+  let flameFuelBonus = 0;
+  let candleFuel = 0;
   let message = '';
   let messageUntil = 0;
 
-  function makeMaze() {
+  function makeLevelOneMaze() {
     const carve = (column, row) => {
       maze[row][column] = 0;
     };
@@ -85,20 +107,112 @@
     for (let row = 11; row <= 12; row += 1) carve(15, row);
   }
 
-  function resetGame() {
-    player.x = 2 * TILE;
-    player.y = 11.5 * TILE;
+  function makeLevelTwoMaze() {
+    let seed = 39281;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const carve = (column, row) => {
+      maze[row][column] = 0;
+    };
+    const visited = new Set(['0,5']);
+    const stack = [{ column: 0, row: 5 }];
+
+    maze.forEach((row) => row.fill(1));
+    carve(1, 11);
+    while (stack.length) {
+      const current = stack[stack.length - 1];
+      const neighbors = [
+        { column: current.column + 1, row: current.row },
+        { column: current.column - 1, row: current.row },
+        { column: current.column, row: current.row + 1 },
+        { column: current.column, row: current.row - 1 }
+      ].filter((next) =>
+        next.column >= 0 && next.column < 11 &&
+        next.row >= 0 && next.row < 7 &&
+        !visited.has(`${next.column},${next.row}`)
+      );
+
+      if (!neighbors.length) {
+        stack.pop();
+        continue;
+      }
+
+      const next = neighbors[Math.floor(random() * neighbors.length)];
+      const currentX = 1 + current.column * 2;
+      const currentY = 1 + current.row * 2;
+      const nextX = 1 + next.column * 2;
+      const nextY = 1 + next.row * 2;
+      carve((currentX + nextX) / 2, (currentY + nextY) / 2);
+      carve(nextX, nextY);
+      visited.add(`${next.column},${next.row}`);
+      stack.push(next);
+    }
+
+    for (let row = 10; row <= 12; row += 1) {
+      for (let column = 1; column <= 3; column += 1) carve(column, row);
+    }
+    carve(22, 1);
+    carve(23, 1);
+
+    const loopWalls = [];
+    for (let row = 1; row < ROWS - 1; row += 1) {
+      for (let column = 1; column < COLUMNS - 1; column += 1) {
+        if (maze[row][column] !== 1) continue;
+        const horizontalLoop = row % 2 === 1 && column % 2 === 0 &&
+          maze[row][column - 1] === 0 && maze[row][column + 1] === 0;
+        const verticalLoop = row % 2 === 0 && column % 2 === 1 &&
+          maze[row - 1][column] === 0 && maze[row + 1][column] === 0;
+        if (horizontalLoop || verticalLoop) loopWalls.push({ column, row });
+      }
+    }
+
+    for (let index = loopWalls.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(random() * (index + 1));
+      [loopWalls[index], loopWalls[swapIndex]] = [loopWalls[swapIndex], loopWalls[index]];
+    }
+    loopWalls.slice(0, 10).forEach(({ column, row }) => carve(column, row));
+  }
+
+  function loadLevel(levelNumber) {
+    const level = LEVELS[levelNumber];
+    currentLevel = levelNumber;
+    flameCount = level.flames.length;
+    maxCandleFuel = level.maxFuel;
+    startingCandleFuel = level.startingFuel;
+    flameFuelBonus = level.flameFuelBonus;
+    if (levelNumber === 1) makeLevelOneMaze();
+    else makeLevelTwoMaze();
+
+    flames.length = 0;
+    level.flames.forEach((flame) => {
+      flames.push({
+        x: (flame.column + 0.5) * TILE,
+        y: (flame.row + 0.5) * TILE,
+        collected: false
+      });
+    });
+    exit.x = level.exit.x;
+    exit.y = level.exit.y;
+    player.x = level.start.x;
+    player.y = level.start.y;
     player.moving = false;
     player.running = false;
     player.facingLeft = false;
     collectedCount = 0;
-    candleFuel = STARTING_CANDLE_FUEL;
+    candleFuel = startingCandleFuel;
     elapsed = 0;
     message = '';
-    flames.forEach((flame) => { flame.collected = false; });
+    messageUntil = 0;
     keysDown.clear();
     state = 'intro';
+    levelLabel.textContent = levelNumber === 1 ? 'LEVEL 01 · TUTORIAL' : 'LEVEL 02 · THE DEEP HOLLOW';
     draw();
+  }
+
+  function resetGame() {
+    loadLevel(currentLevel);
   }
 
   function startGame() {
@@ -198,8 +312,8 @@
       if (!flame.collected && Math.hypot(player.x - flame.x, player.y - flame.y) < 23) {
         flame.collected = true;
         collectedCount += 1;
-        candleFuel = Math.min(MAX_CANDLE_FUEL, candleFuel + FLAME_FUEL_BONUS);
-        message = collectedCount === FLAME_COUNT ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
+        candleFuel = Math.min(maxCandleFuel, candleFuel + flameFuelBonus);
+        message = collectedCount === flameCount ? 'EXIT OPEN · CANDLE REFILLED' : 'CANDLE REFILLED';
         messageUntil = elapsed + 1.8;
       }
     });
@@ -213,7 +327,7 @@
     }
 
     if (Math.hypot(player.x - exit.x, player.y - exit.y) < 24) {
-      if (collectedCount === FLAME_COUNT) {
+      if (collectedCount === flameCount) {
         state = 'won';
       } else if (elapsed > messageUntil) {
         message = 'THE EXIT NEEDS MORE LIGHT';
@@ -225,12 +339,15 @@
   function drawFloor(column, row) {
     const x = column * TILE;
     const y = row * TILE;
-    context.fillStyle = (column + row) % 2 === 0 ? '#171a20' : '#15181e';
+    const levelTwo = currentLevel === 2;
+    context.fillStyle = levelTwo
+      ? ((column + row) % 2 === 0 ? '#131d26' : '#17232c')
+      : ((column + row) % 2 === 0 ? '#171a20' : '#15181e');
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = 'rgba(177, 180, 187, 0.025)';
+    context.strokeStyle = levelTwo ? 'rgba(121, 177, 190, 0.045)' : 'rgba(177, 180, 187, 0.025)';
     context.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
     if ((column * 7 + row * 13) % 9 === 0) {
-      context.fillStyle = 'rgba(190, 186, 172, 0.055)';
+      context.fillStyle = levelTwo ? 'rgba(120, 194, 193, 0.1)' : 'rgba(190, 186, 172, 0.055)';
       context.fillRect(x + 7 + (column % 4) * 5, y + 12 + (row % 3) * 5, 2, 2);
     }
   }
@@ -239,19 +356,20 @@
     const x = column * TILE;
     const y = row * TILE;
     const gradient = context.createLinearGradient(x, y, x + TILE, y + TILE);
-    gradient.addColorStop(0, '#30343d');
-    gradient.addColorStop(0.55, '#252932');
-    gradient.addColorStop(1, '#1d2129');
+    const levelTwo = currentLevel === 2;
+    gradient.addColorStop(0, levelTwo ? '#31434b' : '#30343d');
+    gradient.addColorStop(0.55, levelTwo ? '#25343d' : '#252932');
+    gradient.addColorStop(1, levelTwo ? '#1b2931' : '#1d2129');
     context.fillStyle = gradient;
     context.fillRect(x, y, TILE, TILE);
-    context.strokeStyle = 'rgba(154, 161, 172, 0.09)';
+    context.strokeStyle = levelTwo ? 'rgba(111, 178, 181, 0.16)' : 'rgba(154, 161, 172, 0.09)';
     context.strokeRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
-    context.fillStyle = 'rgba(214, 218, 223, 0.055)';
+    context.fillStyle = levelTwo ? 'rgba(154, 214, 205, 0.09)' : 'rgba(214, 218, 223, 0.055)';
     context.fillRect(x + 5, y + 5, TILE - 10, 2);
     context.fillStyle = 'rgba(0, 0, 0, 0.16)';
     context.fillRect(x + 5, y + TILE - 7, TILE - 10, 2);
     if ((column + row * 3) % 4 === 0) {
-      context.fillStyle = 'rgba(202, 205, 211, 0.15)';
+      context.fillStyle = levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
       context.fillRect(x + 9 + (row % 3) * 5, y + 14 + (column % 2) * 7, 2, 2);
     }
   }
@@ -452,7 +570,7 @@
   }
 
   function drawExit(time) {
-    const open = collectedCount === FLAME_COUNT;
+    const open = collectedCount === flameCount;
     const pulse = 0.72 + Math.sin(time * 3) * 0.15;
     context.save();
     context.translate(exit.x, exit.y);
@@ -482,7 +600,7 @@
     context.font = '10px "DM Mono", monospace';
     context.textAlign = 'left';
     context.fillText('CANDLE FUEL', 34, 64);
-    const fuelRatio = candleFuel / MAX_CANDLE_FUEL;
+    const fuelRatio = candleFuel / maxCandleFuel;
     const fuelSeconds = Math.ceil(candleFuel);
     const fuelTime = `${String(Math.floor(fuelSeconds / 60)).padStart(2, '0')}:${String(fuelSeconds % 60).padStart(2, '0')}`;
     context.textAlign = 'right';
@@ -506,8 +624,8 @@
     context.textAlign = 'left';
     context.fillStyle = '#a4a8ae';
     context.font = '9px "DM Mono", monospace';
-    context.fillText(`FLAMES ${collectedCount}/${FLAME_COUNT}`, 34, 98);
-    for (let index = 0; index < FLAME_COUNT; index += 1) {
+    context.fillText(`FLAMES ${collectedCount}/${flameCount}`, 34, 98);
+    for (let index = 0; index < flameCount; index += 1) {
       const x = 178 + index * 19;
       context.beginPath();
       context.arc(x, 95, 4, 0, Math.PI * 2);
@@ -523,8 +641,8 @@
 
     context.textAlign = 'right';
     context.font = '9px "DM Mono", monospace';
-    context.fillStyle = collectedCount === FLAME_COUNT ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
-    context.fillText(collectedCount === FLAME_COUNT ? 'EXIT UNSEALED' : 'EXIT SEALED', 938, canvas.height - 16);
+    context.fillStyle = collectedCount === flameCount ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
+    context.fillText(collectedCount === flameCount ? 'EXIT UNSEALED' : 'EXIT SEALED', 938, canvas.height - 16);
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
@@ -550,7 +668,9 @@
     context.textAlign = 'center';
     context.fillStyle = '#e9a85d';
     context.font = '10px "DM Mono", monospace';
-    context.fillText(state === 'intro' ? 'LEVEL 1 · TUTORIAL' : 'C A N D L E   R U N', canvas.width / 2, 239);
+    const levelHeading = currentLevel === 1 ? 'LEVEL 1 · TUTORIAL' : 'LEVEL 2 · THE DEEP HOLLOW';
+    const overlayHeading = state === 'intro' ? levelHeading : `LEVEL ${currentLevel} · CANDLE RUN`;
+    context.fillText(overlayHeading, canvas.width / 2, 239);
     context.fillStyle = '#f0efea';
     context.font = '600 38px Manrope, sans-serif';
     context.fillText(title, canvas.width / 2, 291);
@@ -563,10 +683,22 @@
     if (state === 'intro') {
       context.fillStyle = 'rgba(210, 213, 217, 0.63)';
       context.font = '10px "DM Mono", monospace';
-      context.fillText('MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT', canvas.width / 2, 411);
-      context.fillText('CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU', canvas.width / 2, 435);
-      context.fillText('FUEL DRAINS OVER TIME — COLLECT FLAMES TO REFILL', canvas.width / 2, 459);
-      context.fillText('FIND BOTH FLAMES, THEN FOLLOW THE LIGHT TO THE EXIT', canvas.width / 2, 483);
+      const instructions = currentLevel === 1
+        ? [
+            'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
+            'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
+            'FUEL DRAINS OVER TIME — COLLECT TWO FLAMES TO REFILL',
+            'FIND BOTH FLAMES, THEN FOLLOW THE LIGHT TO THE EXIT'
+          ]
+        : [
+            'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
+            'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
+            'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
+            'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
+          ];
+      instructions.forEach((instruction, index) => {
+        context.fillText(instruction, canvas.width / 2, 411 + index * 24);
+      });
     }
     context.textAlign = 'left';
   }
@@ -586,7 +718,7 @@
 
     drawMotes(time);
 
-    const fuelRatio = candleFuel / MAX_CANDLE_FUEL;
+    const fuelRatio = candleFuel / maxCandleFuel;
     const lightRadius = Math.max(1, fuelRatio * 255);
     const darkness = context.createRadialGradient(
       player.x,
@@ -610,12 +742,35 @@
     drawHud();
 
     if (state === 'intro') {
-      drawOverlay('The Candle Path', 'A quiet maze to learn the light.', 'PRESS ENTER OR CLICK TO BEGIN');
+      const level = LEVELS[currentLevel];
+      drawOverlay(level.title, level.description, 'PRESS ENTER OR CLICK TO BEGIN');
     } else if (state === 'won') {
-      drawOverlay('Level 1 Complete!', 'You found both flames and reached the exit.', 'PRESS ENTER OR CLICK TO PLAY AGAIN');
+      if (currentLevel === 1) {
+        drawOverlay('Level 1 Complete!', 'You found both flames and reached the exit.', 'PRESS ENTER OR CLICK FOR LEVEL 2');
+      } else {
+        drawOverlay('Level 2 Complete!', 'You found your way through the Deep Hollow.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
+      }
     } else if (state === 'lost') {
-      drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO TRY AGAIN');
+      drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO RETRY THIS LEVEL');
     }
+  }
+
+  function continueFromOverlay() {
+    if (state === 'won') {
+      if (currentLevel === 1) {
+        loadLevel(2);
+      } else {
+        loadLevel(2);
+        startGame();
+      }
+      return;
+    }
+    if (state === 'lost') {
+      loadLevel(currentLevel);
+      startGame();
+      return;
+    }
+    startGame();
   }
 
   function loop(timestamp) {
@@ -632,8 +787,7 @@
     if (MOVEMENT_KEYS.has(key)) event.preventDefault();
     if (event.key === 'Enter' && state !== 'playing') {
       event.preventDefault();
-      if (state === 'won' || state === 'lost') resetGame();
-      startGame();
+      continueFromOverlay();
       return;
     }
     if (MOVEMENT_KEYS.has(key) || key === 'shift') keysDown.add(key);
@@ -642,14 +796,10 @@
 
   window.addEventListener('keyup', (event) => keysDown.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keysDown.clear());
-  canvas.addEventListener('click', () => {
-    if (state === 'won' || state === 'lost') resetGame();
-    startGame();
-  });
+  canvas.addEventListener('click', continueFromOverlay);
   restartButton.addEventListener('click', resetGame);
 
-  makeMaze();
   createCharacterSpriteSheet();
-  draw();
+  loadLevel(1);
   requestAnimationFrame(loop);
 })();
