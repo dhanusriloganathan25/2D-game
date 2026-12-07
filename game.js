@@ -20,7 +20,7 @@
     },
     2: {
       title: 'The Deep Hollow',
-      description: 'Stone corridors shift in both directions around four lost flames.',
+      description: 'Shifting gates and patrolling wisps guard four lost flames.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -40,6 +40,11 @@
     { column: 17, row: 10, axis: 'x', phase: 2.8 },
     { column: 21, row: 3, axis: 'y', phase: 4.1 }
   ];
+  const PATROL_CONFIGS = [
+    { path: [[9, 3], [10, 3], [11, 3], [12, 3], [13, 3]], speed: 48, phase: 0 },
+    { path: [[19, 1], [19, 2], [19, 3], [19, 4], [19, 5]], speed: 36, phase: TILE * 2 }
+  ];
+  const PATROL_RADIUS = 9;
   const SHIFTING_WALL_HOLD_OPEN = 1.7;
   const SHIFTING_WALL_SLIDE = 1.1;
   const SHIFTING_WALL_HOLD_CLOSED = 1.8;
@@ -65,6 +70,7 @@
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
   const flames = [];
   const shiftingWalls = [];
+  const movingHazards = [];
   const exit = { x: 0, y: 0 };
   const player = {
     x: 2 * TILE,
@@ -212,6 +218,63 @@
     return -(phase / SHIFTING_WALL_SLIDE) * TILE;
   }
 
+  function getPatrolPosition(hazard, distance) {
+    const cycleDistance = ((distance % hazard.cycleLength) + hazard.cycleLength) % hazard.cycleLength;
+    const pathDistance = cycleDistance <= hazard.pathLength
+      ? cycleDistance
+      : hazard.cycleLength - cycleDistance;
+    let remaining = pathDistance;
+
+    for (let index = 0; index < hazard.path.length - 1; index += 1) {
+      const start = hazard.path[index];
+      const end = hazard.path[index + 1];
+      const segmentLength = Math.hypot(end.x - start.x, end.y - start.y);
+      if (remaining <= segmentLength || index === hazard.path.length - 2) {
+        const progress = Math.min(1, remaining / segmentLength);
+        return {
+          x: start.x + (end.x - start.x) * progress,
+          y: start.y + (end.y - start.y) * progress
+        };
+      }
+      remaining -= segmentLength;
+    }
+
+    return hazard.path[hazard.path.length - 1];
+  }
+
+  function createMovingHazard(config) {
+    const path = config.path.map(([column, row]) => {
+      if (isWall(column, row)) {
+        throw new Error(`Moving hazard route crosses a maze wall at ${column}, ${row}.`);
+      }
+      return { x: (column + 0.5) * TILE, y: (row + 0.5) * TILE };
+    });
+
+    for (let index = 1; index < path.length; index += 1) {
+      const distance = Math.hypot(path[index].x - path[index - 1].x, path[index].y - path[index - 1].y);
+      if (distance !== TILE) {
+        throw new Error('Moving hazard waypoints must be adjacent maze cells.');
+      }
+    }
+
+    const pathLength = path.slice(1).reduce((length, point, index) =>
+      length + Math.hypot(point.x - path[index].x, point.y - path[index].y), 0);
+    const hazard = {
+      path,
+      pathLength,
+      cycleLength: pathLength * 2,
+      distance: config.phase,
+      speed: config.speed,
+      radius: PATROL_RADIUS,
+      x: 0,
+      y: 0
+    };
+    const position = getPatrolPosition(hazard, hazard.distance);
+    hazard.x = position.x;
+    hazard.y = position.y;
+    return hazard;
+  }
+
   function loadLevel(levelNumber) {
     const level = LEVELS[levelNumber];
     currentLevel = levelNumber;
@@ -231,6 +294,7 @@
       });
     });
     shiftingWalls.length = 0;
+    movingHazards.length = 0;
     if (levelNumber === 2) {
       SHIFTING_WALL_CONFIGS.forEach((config) => {
         const centerX = (config.column + 0.5) * TILE;
@@ -247,6 +311,7 @@
           height: TILE
         });
       });
+      movingHazards.push(...PATROL_CONFIGS.map(createMovingHazard));
     }
     exit.x = level.exit.x;
     exit.y = level.exit.y;
@@ -309,6 +374,25 @@
       first.bottom > second.top;
   }
 
+  function circleOverlapsRectangle(x, y, radius, rectangle) {
+    const closestX = Math.max(rectangle.left, Math.min(x, rectangle.right));
+    const closestY = Math.max(rectangle.top, Math.min(y, rectangle.bottom));
+    const offsetX = x - closestX;
+    const offsetY = y - closestY;
+    return offsetX * offsetX + offsetY * offsetY < radius * radius;
+  }
+
+  function getHazardBounds(hazard, position) {
+    const x = position ? position.x : hazard.x;
+    const y = position ? position.y : hazard.y;
+    return {
+      left: x - hazard.radius,
+      right: x + hazard.radius,
+      top: y - hazard.radius,
+      bottom: y + hazard.radius
+    };
+  }
+
   function canOccupy(x, y) {
     if (
       x - SPRITE_WIDTH / 2 < 0 ||
@@ -336,6 +420,9 @@
     }
     if (shiftingWalls.some((wall) =>
       rectanglesOverlap(playerBounds, getShiftingWallBounds(wall))
+    )) return false;
+    if (movingHazards.some((hazard) =>
+      circleOverlapsRectangle(hazard.x, hazard.y, hazard.radius, playerBounds)
     )) return false;
     return true;
   }
@@ -410,10 +497,38 @@
     });
   }
 
+  function updateMovingHazards(delta) {
+    movingHazards.forEach((hazard) => {
+      const nextDistance = (hazard.distance + hazard.speed * delta) % hazard.cycleLength;
+      const nextPosition = getPatrolPosition(hazard, nextDistance);
+      const currentBounds = getHazardBounds(hazard);
+      const nextBounds = getHazardBounds(hazard, nextPosition);
+      const sweptBounds = {
+        left: Math.min(currentBounds.left, nextBounds.left),
+        right: Math.max(currentBounds.right, nextBounds.right),
+        top: Math.min(currentBounds.top, nextBounds.top),
+        bottom: Math.max(currentBounds.bottom, nextBounds.bottom)
+      };
+
+      if (rectanglesOverlap(sweptBounds, getPlayerBounds(player.x, player.y))) return;
+      if (shiftingWalls.some((wall) =>
+        rectanglesOverlap(sweptBounds, getShiftingWallBounds(wall))
+      )) return;
+      if (movingHazards.some((other) =>
+        other !== hazard && rectanglesOverlap(sweptBounds, getHazardBounds(other))
+      )) return;
+
+      hazard.distance = nextDistance;
+      hazard.x = nextPosition.x;
+      hazard.y = nextPosition.y;
+    });
+  }
+
   function update(delta) {
     elapsed += delta;
     candleFuel = Math.max(0, candleFuel - delta);
     updateShiftingWalls(delta);
+    updateMovingHazards(delta);
     movePlayer(delta);
 
     flames.forEach((flame) => {
@@ -530,6 +645,46 @@
       context.lineTo(x + wall.width / 2 - 5, y + wall.height / 2);
       context.lineTo(x + wall.width / 2 + 4, y + wall.height - 10);
       context.stroke();
+      context.restore();
+    });
+  }
+
+  function drawMovingHazards(time) {
+    movingHazards.forEach((hazard, index) => {
+      const pulse = 0.82 + Math.sin(time * 6 + index * 2.4) * 0.12;
+      const glow = context.createRadialGradient(
+        hazard.x, hazard.y, 1, hazard.x, hazard.y, hazard.radius * 3.2
+      );
+      glow.addColorStop(0, `rgba(255, 117, 91, ${0.42 * pulse})`);
+      glow.addColorStop(1, 'rgba(255, 86, 74, 0)');
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(hazard.x, hazard.y, hazard.radius * 3.2, 0, Math.PI * 2);
+      context.fill();
+
+      context.save();
+      context.translate(hazard.x, hazard.y);
+      context.rotate(time * (index % 2 === 0 ? 1.8 : -1.5));
+      context.shadowColor = 'rgba(255, 108, 86, 0.75)';
+      context.shadowBlur = 10;
+      context.strokeStyle = `rgba(255, 187, 142, ${pulse})`;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, 0, hazard.radius * 0.85, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = '#ee795d';
+      context.beginPath();
+      context.moveTo(0, -hazard.radius);
+      context.lineTo(hazard.radius * 0.78, 0);
+      context.lineTo(0, hazard.radius);
+      context.lineTo(-hazard.radius * 0.78, 0);
+      context.closePath();
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = '#ffe0a2';
+      context.beginPath();
+      context.arc(0, 0, 2.5, 0, Math.PI * 2);
+      context.fill();
       context.restore();
     });
   }
@@ -806,7 +961,7 @@
     if (currentLevel === 2) {
       context.textAlign = 'left';
       context.fillStyle = 'rgba(130, 202, 195, 0.82)';
-      context.fillText('SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
+      context.fillText('PATROL WISPS + SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
@@ -860,6 +1015,7 @@
             'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
             'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
+            'PATROL WISPS FOLLOW FIXED ROUTES — AVOID THEIR GLOW',
             'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
@@ -901,6 +1057,7 @@
     context.fillRect(0, 0, canvas.width, canvas.height);
 
     drawShiftingWalls(time);
+    drawMovingHazards(time);
     drawExit(time);
     flames.forEach((flame) => {
       if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
