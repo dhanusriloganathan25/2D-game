@@ -10,6 +10,12 @@
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
+  const SPRITE_WIDTH = 32;
+  const SPRITE_HEIGHT = 40;
+  // Match the visible sprite silhouette without including transparent frame padding.
+  const HITBOX_HALF_WIDTH = 13;
+  const HITBOX_HALF_HEIGHT = 17;
+  const HITBOX_OFFSET_Y = -1.5;
   const MOVEMENT_KEYS = new Set([
     'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
     'w', 'a', 's', 'd'
@@ -34,7 +40,6 @@
   const player = {
     x: 2 * TILE,
     y: 11.5 * TILE,
-    radius: 10,
     speed: 165,
     runSpeed: 245,
     moving: false,
@@ -137,26 +142,29 @@
 
   function canOccupy(x, y) {
     if (
-      x - player.radius < 0 ||
-      y - player.radius < 0 ||
-      x + player.radius > canvas.width ||
-      y + player.radius > canvas.height
+      x - SPRITE_WIDTH / 2 < 0 ||
+      y - SPRITE_HEIGHT / 2 < 0 ||
+      x + SPRITE_WIDTH / 2 > canvas.width ||
+      y + SPRITE_HEIGHT / 2 > canvas.height
     ) return false;
 
-    const minColumn = Math.floor((x - player.radius) / TILE);
-    const maxColumn = Math.floor((x + player.radius) / TILE);
-    const minRow = Math.floor((y - player.radius) / TILE);
-    const maxRow = Math.floor((y + player.radius) / TILE);
+    const left = x - HITBOX_HALF_WIDTH;
+    const right = x + HITBOX_HALF_WIDTH;
+    const top = y + HITBOX_OFFSET_Y - HITBOX_HALF_HEIGHT;
+    const bottom = y + HITBOX_OFFSET_Y + HITBOX_HALF_HEIGHT;
+    const minColumn = Math.floor(left / TILE);
+    const maxColumn = Math.floor(right / TILE);
+    const minRow = Math.floor(top / TILE);
+    const maxRow = Math.floor(bottom / TILE);
     for (let row = minRow; row <= maxRow; row += 1) {
       for (let column = minColumn; column <= maxColumn; column += 1) {
-        if (!isWall(column, row)) continue;
-        const nearestX = Math.max(column * TILE, Math.min(x, (column + 1) * TILE));
-        const nearestY = Math.max(row * TILE, Math.min(y, (row + 1) * TILE));
-        const distanceX = x - nearestX;
-        const distanceY = y - nearestY;
-        if (distanceX * distanceX + distanceY * distanceY < player.radius * player.radius) {
-          return false;
-        }
+        if (
+          isWall(column, row) &&
+          right > column * TILE &&
+          left < (column + 1) * TILE &&
+          bottom > row * TILE &&
+          top < (row + 1) * TILE
+        ) return false;
       }
     }
     return true;
@@ -449,10 +457,10 @@
       0,
       SPRITE_FRAME_WIDTH,
       SPRITE_FRAME_HEIGHT,
-      -SPRITE_FRAME_WIDTH / 2,
-      -SPRITE_FRAME_HEIGHT / 2,
-      SPRITE_FRAME_WIDTH,
-      SPRITE_FRAME_HEIGHT
+      -SPRITE_WIDTH / 2,
+      -SPRITE_HEIGHT / 2,
+      SPRITE_WIDTH,
+      SPRITE_HEIGHT
     );
     context.restore();
   }
