@@ -7,6 +7,12 @@
   const COLUMNS = 24;
   const ROWS = 15;
   const FLAME_COUNT = 5;
+  const SPRITE_FRAME_WIDTH = 40;
+  const SPRITE_FRAME_HEIGHT = 48;
+  const SPRITE_FRAME_COUNT = 10;
+  const characterSpriteSheet = document.createElement('canvas');
+  characterSpriteSheet.width = SPRITE_FRAME_WIDTH * SPRITE_FRAME_COUNT;
+  characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
   const flames = [
     { column: 5, row: 1 },
@@ -20,7 +26,16 @@
     collected: false
   }));
   const exit = { x: 22.5 * TILE, y: 1.5 * TILE };
-  const player = { x: 2 * TILE, y: 11.5 * TILE, radius: 10, speed: 165 };
+  const player = {
+    x: 2 * TILE,
+    y: 11.5 * TILE,
+    radius: 10,
+    speed: 165,
+    runSpeed: 245,
+    moving: false,
+    running: false,
+    facingLeft: false
+  };
   const keysDown = new Set();
   const motes = Array.from({ length: 60 }, (_, index) => ({
     x: ((index * 167 + 41) % 937) + 10,
@@ -91,6 +106,9 @@
   function resetGame() {
     player.x = 2 * TILE;
     player.y = 11.5 * TILE;
+    player.moving = false;
+    player.running = false;
+    player.facingLeft = false;
     collectedCount = 0;
     elapsed = 0;
     message = '';
@@ -104,7 +122,6 @@
     if (state === 'intro') {
       state = 'playing';
       lastFrame = 0;
-      requestAnimationFrame(loop);
     }
   }
 
@@ -131,13 +148,17 @@
       Number(keysDown.has('ArrowLeft') || keysDown.has('a') || keysDown.has('A'));
     let vertical = Number(keysDown.has('ArrowDown') || keysDown.has('s') || keysDown.has('S')) -
       Number(keysDown.has('ArrowUp') || keysDown.has('w') || keysDown.has('W'));
+    player.moving = Boolean(horizontal || vertical);
+    player.running = player.moving && (keysDown.has('Shift') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'));
+    if (horizontal) player.facingLeft = horizontal < 0;
     if (horizontal && vertical) {
       horizontal *= Math.SQRT1_2;
       vertical *= Math.SQRT1_2;
     }
 
-    const nextX = player.x + horizontal * player.speed * delta;
-    const nextY = player.y + vertical * player.speed * delta;
+    const speed = player.running ? player.runSpeed : player.speed;
+    const nextX = player.x + horizontal * speed * delta;
+    const nextY = player.y + vertical * speed * delta;
     if (canOccupy(nextX, player.y)) player.x = nextX;
     if (canOccupy(player.x, nextY)) player.y = nextY;
   }
@@ -227,8 +248,145 @@
     context.restore();
   }
 
+  function drawCharacterFrame(frame, time) {
+    const spriteContext = characterSpriteSheet.getContext('2d');
+    const originX = frame * SPRITE_FRAME_WIDTH;
+    const isIdle = frame < 2;
+    const isRunning = frame >= 6;
+    const cycle = isIdle ? 0 : (frame - (isRunning ? 6 : 2));
+    const stride = isIdle ? 0 : Math.sin((cycle / 4) * Math.PI * 2);
+    const bounce = isIdle
+      ? Math.sin(time * 2.8 + frame * Math.PI) * 0.6
+      : Math.sin((cycle / 4) * Math.PI * 4) * (isRunning ? 1.8 : 1);
+    const legSwing = stride * (isRunning ? 4 : 2.5);
+    const legLift = Math.abs(stride) * (isRunning ? 2 : 1);
+    const lean = isRunning ? 1 : 0;
+
+    spriteContext.save();
+    spriteContext.translate(originX, 0);
+    spriteContext.clearRect(0, 0, SPRITE_FRAME_WIDTH, SPRITE_FRAME_HEIGHT);
+    spriteContext.translate(20 + lean, bounce);
+    spriteContext.imageSmoothingEnabled = false;
+
+    spriteContext.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    spriteContext.beginPath();
+    spriteContext.ellipse(0, 43, 12, 3.5, 0, 0, Math.PI * 2);
+    spriteContext.fill();
+
+    spriteContext.fillStyle = '#202730';
+    spriteContext.beginPath();
+    spriteContext.roundRect(-7 - legSwing, 29 + legLift, 6, 12 - legLift, 2);
+    spriteContext.roundRect(1 + legSwing, 29 + (2 - legLift), 6, 10 + legLift, 2);
+    spriteContext.fill();
+    spriteContext.fillStyle = '#c9824b';
+    spriteContext.beginPath();
+    spriteContext.ellipse(-5 - legSwing, 40, 4.5, 2.5, -0.12, 0, Math.PI * 2);
+    spriteContext.ellipse(4 + legSwing, 40, 4.5, 2.5, 0.12, 0, Math.PI * 2);
+    spriteContext.fill();
+
+    spriteContext.fillStyle = '#273b3b';
+    spriteContext.strokeStyle = '#172328';
+    spriteContext.lineWidth = 2;
+    spriteContext.beginPath();
+    spriteContext.moveTo(-11, 23);
+    spriteContext.quadraticCurveTo(-10, 18, -5, 18);
+    spriteContext.lineTo(6, 18);
+    spriteContext.quadraticCurveTo(11, 20, 10, 27);
+    spriteContext.lineTo(8, 34);
+    spriteContext.quadraticCurveTo(0, 38, -9, 34);
+    spriteContext.closePath();
+    spriteContext.fill();
+    spriteContext.stroke();
+
+    spriteContext.fillStyle = '#5c8778';
+    spriteContext.beginPath();
+    spriteContext.moveTo(-8, 20);
+    spriteContext.lineTo(0, 23);
+    spriteContext.lineTo(8, 20);
+    spriteContext.lineTo(6, 29);
+    spriteContext.lineTo(0, 32);
+    spriteContext.lineTo(-7, 28);
+    spriteContext.closePath();
+    spriteContext.fill();
+
+    spriteContext.strokeStyle = '#273b3b';
+    spriteContext.lineWidth = 4;
+    spriteContext.lineCap = 'round';
+    spriteContext.beginPath();
+    spriteContext.moveTo(-8, 22);
+    spriteContext.lineTo(-11 + stride * (isRunning ? 2 : 1), 29);
+    spriteContext.stroke();
+    spriteContext.strokeStyle = '#d29255';
+    spriteContext.lineWidth = 1.5;
+    spriteContext.beginPath();
+    spriteContext.moveTo(-11 + stride * (isRunning ? 2 : 1), 29);
+    spriteContext.lineTo(-11 + stride * (isRunning ? 2 : 1), 33);
+    spriteContext.stroke();
+
+    spriteContext.fillStyle = '#c9824b';
+    spriteContext.strokeStyle = '#172328';
+    spriteContext.lineWidth = 2;
+    spriteContext.beginPath();
+    spriteContext.moveTo(-10, 13);
+    spriteContext.lineTo(-9, 8);
+    spriteContext.quadraticCurveTo(-7, 1, 0, 1);
+    spriteContext.quadraticCurveTo(9, 2, 10, 10);
+    spriteContext.lineTo(9, 16);
+    spriteContext.quadraticCurveTo(6, 21, 0, 21);
+    spriteContext.quadraticCurveTo(-8, 20, -10, 13);
+    spriteContext.closePath();
+    spriteContext.fill();
+    spriteContext.stroke();
+
+    spriteContext.fillStyle = '#f1d6ae';
+    spriteContext.beginPath();
+    spriteContext.ellipse(0, 12, 5.5, 6, 0, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.fillStyle = '#3a3030';
+    spriteContext.beginPath();
+    spriteContext.arc(2, 11, 1, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.fillStyle = '#efbd75';
+    spriteContext.fillRect(-6, 16, 12, 2);
+
+    const lanternBounce = isIdle ? Math.sin(time * 2.8 + frame * Math.PI) * 0.5 : stride * 1.5;
+    spriteContext.strokeStyle = '#d7a65f';
+    spriteContext.lineWidth = 1.5;
+    spriteContext.beginPath();
+    spriteContext.moveTo(8, 22);
+    spriteContext.lineTo(11, 29 + lanternBounce);
+    spriteContext.stroke();
+    spriteContext.fillStyle = 'rgba(238, 166, 83, 0.2)';
+    spriteContext.beginPath();
+    spriteContext.arc(12, 33 + lanternBounce, 7, 0, Math.PI * 2);
+    spriteContext.fill();
+    spriteContext.fillStyle = '#e4a052';
+    spriteContext.fillRect(9, 30 + lanternBounce, 6, 7);
+    spriteContext.fillStyle = '#ffdf9c';
+    spriteContext.beginPath();
+    spriteContext.moveTo(10, 34 + lanternBounce);
+    spriteContext.quadraticCurveTo(9, 30 + lanternBounce, 12, 28 + lanternBounce);
+    spriteContext.quadraticCurveTo(15, 32 + lanternBounce, 13, 34 + lanternBounce);
+    spriteContext.fill();
+    spriteContext.restore();
+  }
+
+  function createCharacterSpriteSheet() {
+    for (let frame = 0; frame < SPRITE_FRAME_COUNT; frame += 1) {
+      drawCharacterFrame(frame, frame * 0.35);
+    }
+  }
+
   function drawPlayer(time) {
-    const bob = Math.sin(time * 8) * 1.5;
+    let frame;
+    if (!player.moving) {
+      frame = Math.floor(time * 2.2) % 2;
+    } else if (player.running) {
+      frame = 6 + Math.floor(time * 12) % 4;
+    } else {
+      frame = 2 + Math.floor(time * 8) % 4;
+    }
+
     const glow = context.createRadialGradient(player.x, player.y, 3, player.x, player.y, 125);
     glow.addColorStop(0, 'rgba(243, 175, 99, 0.18)');
     glow.addColorStop(1, 'rgba(243, 175, 99, 0)');
@@ -238,28 +396,20 @@
     context.fill();
 
     context.save();
-    context.translate(player.x, player.y + bob);
-    context.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    context.beginPath();
-    context.ellipse(0, 10, 11, 5, 0, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#c9c4b8';
-    context.beginPath();
-    context.arc(0, -3, 7, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#343943';
-    context.beginPath();
-    context.moveTo(-10, 10);
-    context.quadraticCurveTo(-9, -1, 0, -1);
-    context.quadraticCurveTo(9, -1, 10, 10);
-    context.quadraticCurveTo(0, 14, -10, 10);
-    context.fill();
-    context.fillStyle = '#e2a35d';
-    context.beginPath();
-    context.arc(7, -5, 2, 0, Math.PI * 2);
-    context.fill();
+    context.translate(player.x, player.y);
+    if (player.facingLeft) context.scale(-1, 1);
+    context.drawImage(
+      characterSpriteSheet,
+      frame * SPRITE_FRAME_WIDTH,
+      0,
+      SPRITE_FRAME_WIDTH,
+      SPRITE_FRAME_HEIGHT,
+      -SPRITE_FRAME_WIDTH / 2,
+      -SPRITE_FRAME_HEIGHT / 2,
+      SPRITE_FRAME_WIDTH,
+      SPRITE_FRAME_HEIGHT
+    );
     context.restore();
-    drawFlame(player.x + 10, player.y - 17 + bob, time, 0.58);
   }
 
   function drawExit(time) {
@@ -353,6 +503,7 @@
       context.fillStyle = 'rgba(210, 213, 217, 0.63)';
       context.font = '10px "DM Mono", monospace';
       context.fillText('WASD / ARROWS TO MOVE', canvas.width / 2, 413);
+      context.fillText('HOLD SHIFT TO RUN', canvas.width / 2, 431);
     }
     context.textAlign = 'left';
   }
@@ -394,13 +545,12 @@
   }
 
   function loop(timestamp) {
-    if (state !== 'playing') return;
     const delta = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
     lastFrame = timestamp;
-    update(delta);
+    if (state === 'playing') update(delta);
+    else elapsed += delta;
     draw();
-    if (state === 'playing') requestAnimationFrame(loop);
-    else draw();
+    requestAnimationFrame(loop);
   }
 
   window.addEventListener('keydown', (event) => {
@@ -424,5 +574,7 @@
   restartButton.addEventListener('click', resetGame);
 
   makeMaze();
+  createCharacterSpriteSheet();
   draw();
+  requestAnimationFrame(loop);
 })();
