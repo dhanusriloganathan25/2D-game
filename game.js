@@ -2,6 +2,7 @@
   const canvas = document.getElementById('game-canvas');
   const context = canvas.getContext('2d');
   const restartButton = document.getElementById('restart-button');
+  const continueButton = document.getElementById('continue-button');
   const levelLabel = document.getElementById('level-label');
 
   const TILE = 40;
@@ -93,6 +94,7 @@
   }));
   let state = 'intro';
   let currentLevel = 1;
+  let levelThreeUnlocked = false;
   let lastFrame = 0;
   let elapsed = 0;
   let collectedCount = 0;
@@ -1043,7 +1045,9 @@
     context.fillStyle = '#e9a85d';
     context.font = '10px "DM Mono", monospace';
     const levelHeading = currentLevel === 1 ? 'LEVEL 1 · TUTORIAL' : 'LEVEL 2 · THE DEEP HOLLOW';
-    const overlayHeading = state === 'intro' ? levelHeading : `LEVEL ${currentLevel} · CANDLE RUN`;
+    const overlayHeading = state === 'intro'
+      ? levelHeading
+      : state === 'level3Unlocked' ? 'LEVEL 03 · UNLOCKED' : `LEVEL ${currentLevel} · CANDLE RUN`;
     context.fillText(overlayHeading, canvas.width / 2, 239);
     context.fillStyle = '#f0efea';
     context.font = '600 38px Manrope, sans-serif';
@@ -1082,6 +1086,9 @@
   }
 
   function draw() {
+    continueButton.hidden = !(
+      state === 'won' && currentLevel === 2 && !levelThreeUnlocked
+    );
     const time = elapsed;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#0d1016';
@@ -1132,9 +1139,13 @@
     } else if (state === 'won') {
       if (currentLevel === 1) {
         drawOverlay('Level 1 Complete!', 'You found both flames and reached the exit.', 'PRESS ENTER OR CLICK FOR LEVEL 2');
+      } else if (levelThreeUnlocked) {
+        drawOverlay('Level 2 Complete!', 'Level 3 is already unlocked.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
       } else {
-        drawOverlay('Level 2 Complete!', 'You found your way through the Deep Hollow.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
+        drawOverlay('Level 2 Complete!', 'All four flames found. The Deep Hollow is behind you.', 'CONTINUE TO UNLOCK LEVEL 03');
       }
+    } else if (state === 'level3Unlocked') {
+      drawOverlay('Level 3 Unlocked!', 'You conquered the Deep Hollow.', 'PRESS ENTER OR CLICK TO REPLAY LEVEL 2');
     } else if (state === 'lost') {
       drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO RETRY THIS LEVEL');
     } else if (state === 'timeup') {
@@ -1146,9 +1157,11 @@
     if (state === 'won') {
       if (currentLevel === 1) {
         loadLevel(2);
-      } else {
+      } else if (levelThreeUnlocked) {
         loadLevel(2);
         startGame();
+      } else {
+        unlockLevelThree();
       }
       return;
     }
@@ -1162,7 +1175,20 @@
       startGame();
       return;
     }
+    if (state === 'level3Unlocked') {
+      loadLevel(2);
+      startGame();
+      return;
+    }
     startGame();
+  }
+
+  function unlockLevelThree() {
+    if (state !== 'won' || currentLevel !== 2 || levelThreeUnlocked) return;
+    levelThreeUnlocked = true;
+    state = 'level3Unlocked';
+    levelLabel.textContent = 'LEVEL 03 · UNLOCKED';
+    draw();
   }
 
   function loop(timestamp) {
@@ -1189,6 +1215,10 @@
   window.addEventListener('keyup', (event) => keysDown.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keysDown.clear());
   canvas.addEventListener('click', continueFromOverlay);
+  continueButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    unlockLevelThree();
+  });
   restartButton.addEventListener('click', resetGame);
 
   createCharacterSpriteSheet();

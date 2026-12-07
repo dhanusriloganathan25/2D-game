@@ -191,6 +191,46 @@ h1 span {
   background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 5, 9, 0.3) 100%);
 }
 
+.continue-button {
+  position: absolute;
+  z-index: 2;
+  top: 70%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(233, 168, 93, 0.62);
+  border-radius: 3px;
+  color: #f0d7b4;
+  background: rgba(15, 17, 21, 0.94);
+  box-shadow: 0 0 24px rgba(233, 168, 93, 0.12);
+  font: 10px 'DM Mono', monospace;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.continue-button[hidden] {
+  display: none;
+}
+
+.continue-button span {
+  color: #e9a85d;
+  font-size: 15px;
+}
+
+.continue-button:hover,
+.continue-button:focus-visible {
+  border-color: #e9a85d;
+  color: #fff3e1;
+  background: #202127;
+  outline: 2px solid rgba(233, 168, 93, 0.45);
+  outline-offset: 3px;
+}
+
 .canvas-tag,
 .canvas-coordinates {
   position: absolute;
