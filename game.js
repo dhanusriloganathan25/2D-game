@@ -53,7 +53,7 @@
     },
     4: {
       title: 'The Cinder Crucible',
-      description: 'Cross four foundry sectors, evade sliding shutters and furnace wisps, and gather every cinder flame.',
+      description: 'Time staggered shutters and evade looping and sweeping furnace wisps across four foundry sectors.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -109,10 +109,11 @@
   ];
   const LEVEL_FOUR_PATROL_CONFIGS = [
     {
-      path: [[1, 3], [2, 3], [3, 3], [3, 4], [3, 5], [2, 5], [1, 5]],
+      path: [[1, 3], [2, 3], [3, 3], [3, 4], [3, 5], [2, 5], [1, 5], [1, 4], [1, 3]],
       speed: 54,
       phase: 0,
-      radius: 9
+      radius: 9,
+      loop: true
     },
     {
       path: [[17, 1], [18, 1], [19, 1], [19, 2], [19, 3], [19, 4], [19, 5]],
@@ -127,10 +128,11 @@
       radius: 9
     },
     {
-      path: [[13, 13], [14, 13], [15, 13], [16, 13], [17, 13], [18, 13], [19, 13]],
-      speed: 46,
+      path: [[13, 11], [14, 11], [15, 11], [15, 12], [15, 13], [14, 13], [13, 13], [13, 12], [13, 11]],
+      speed: 38,
       phase: 0,
-      radius: 10
+      radius: 10,
+      loop: true
     }
   ];
   const LEVEL_THREE_TIMED_SECTIONS = [
@@ -1459,7 +1461,7 @@
     } else if (levelFour) {
       context.textAlign = 'left';
       context.fillStyle = 'rgba(237, 135, 85, 0.84)';
-      context.fillText('FIVE SLIDING SHUTTERS + FURNACE WISPS · ROUTES CHANGE', 22, canvas.height - 16);
+      context.fillText('STAGGERED SHUTTERS · LOOPING + SWEEPING FURNACE WISPS', 22, canvas.height - 16);
     }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
@@ -1570,7 +1572,7 @@
             'FOUR FORGE SECTORS CONNECT THROUGH A TIGHT, TWISTING MAZE',
             'EMBER CRACKS MARK HIDDEN ASHWAYS — MOVE CLOSE TO REVEAL THEM',
             'FIVE SHUTTERS SLIDE — THEIR TEMPORARY PASSAGES CHANGE ON A CYCLE',
-            'FOUR FURNACE WISPS PATROL THE CROSSINGS — KEEP CLEAR',
+            'WISPS LOOP, SWEEP AND TURN THROUGH NARROW CROSSINGS',
             'THE FLAME REACH SHRINKS AS YOUR FUEL RUNS LOW',
             'FIND ALL SIX FLAMES TO OPEN THE FINAL EXIT'
           ];
