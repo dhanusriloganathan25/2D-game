@@ -6,10 +6,10 @@
   const TILE = 40;
   const COLUMNS = 24;
   const ROWS = 15;
-  const FLAME_COUNT = 5;
-  const MAX_CANDLE_FUEL = 90;
-  const STARTING_CANDLE_FUEL = 60;
-  const FLAME_FUEL_BONUS = 16;
+  const FLAME_COUNT = 2;
+  const MAX_CANDLE_FUEL = 150;
+  const STARTING_CANDLE_FUEL = 120;
+  const FLAME_FUEL_BONUS = 24;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -29,11 +29,8 @@
   characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
   const flames = [
-    { column: 5, row: 1 },
-    { column: 11, row: 3 },
-    { column: 19, row: 5 },
-    { column: 9, row: 9 },
-    { column: 17, row: 11 }
+    { column: 5, row: 11 },
+    { column: 15, row: 10 }
   ].map((flame) => ({
     x: (flame.column + 0.5) * TILE,
     y: (flame.row + 0.5) * TILE,
@@ -65,56 +62,27 @@
   let messageUntil = 0;
 
   function makeMaze() {
-    let seed = 80417;
-    const random = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
     const carve = (column, row) => {
       maze[row][column] = 0;
     };
-    const visited = new Set();
-    const start = { column: 0, row: 5 };
-    const stack = [start];
-    visited.add('0,5');
-    carve(1 + start.column * 2, 1 + start.row * 2);
 
-    while (stack.length) {
-      const current = stack[stack.length - 1];
-      const neighbors = [
-        { column: current.column + 1, row: current.row },
-        { column: current.column - 1, row: current.row },
-        { column: current.column, row: current.row + 1 },
-        { column: current.column, row: current.row - 1 }
-      ].filter((next) =>
-        next.column >= 0 && next.column < 11 &&
-        next.row >= 0 && next.row < 7 &&
-        !visited.has(`${next.column},${next.row}`)
-      );
-
-      if (!neighbors.length) {
-        stack.pop();
-        continue;
-      }
-
-      const next = neighbors[Math.floor(random() * neighbors.length)];
-      const currentX = 1 + current.column * 2;
-      const currentY = 1 + current.row * 2;
-      const nextX = 1 + next.column * 2;
-      const nextY = 1 + next.row * 2;
-      carve((currentX + nextX) / 2, (currentY + nextY) / 2);
-      carve(nextX, nextY);
-      visited.add(`${next.column},${next.row}`);
-      stack.push(next);
-    }
-
+    maze.forEach((row) => row.fill(1));
     for (let row = 10; row <= 12; row += 1) {
-      for (let column = 1; column <= 3; column += 1) {
-        carve(column, row);
-      }
+      for (let column = 1; column <= 3; column += 1) carve(column, row);
     }
-    carve(22, 1);
+    for (let column = 4; column <= 7; column += 1) carve(column, 11);
+    for (let row = 6; row <= 10; row += 1) carve(7, row);
+    for (let column = 7; column <= 12; column += 1) carve(column, 6);
+    for (let row = 6; row <= 10; row += 1) carve(12, row);
+    for (let column = 12; column <= 17; column += 1) carve(column, 10);
+    for (let row = 3; row <= 9; row += 1) carve(17, row);
+    for (let column = 17; column <= 22; column += 1) carve(column, 3);
+    for (let row = 1; row <= 3; row += 1) carve(22, row);
     carve(23, 1);
+
+    for (let row = 4; row <= 5; row += 1) carve(10, row);
+    carve(9, 5);
+    for (let row = 11; row <= 12; row += 1) carve(15, row);
   }
 
   function resetGame() {
@@ -489,16 +457,16 @@
     context.save();
     context.translate(exit.x, exit.y);
     const glow = context.createRadialGradient(0, 0, 3, 0, 0, 48);
-    glow.addColorStop(0, open ? `rgba(127, 207, 165, ${0.33 * pulse})` : `rgba(211, 157, 89, ${0.18 * pulse})`);
+    glow.addColorStop(0, open ? `rgba(127, 207, 165, ${0.4 * pulse})` : `rgba(243, 181, 100, ${0.34 * pulse})`);
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     context.fillStyle = glow;
     context.beginPath();
     context.arc(0, 0, 48, 0, Math.PI * 2);
     context.fill();
-    context.strokeStyle = open ? '#91cba1' : '#8e704f';
+    context.strokeStyle = open ? '#91cba1' : '#e1a15b';
     context.lineWidth = 2;
     context.strokeRect(-11, -18, 22, 36);
-    context.fillStyle = open ? '#8ac89b' : '#c08b50';
+    context.fillStyle = open ? '#8ac89b' : '#ffcf83';
     context.beginPath();
     context.arc(5, 1, 1.7, 0, Math.PI * 2);
     context.fill();
@@ -582,7 +550,7 @@
     context.textAlign = 'center';
     context.fillStyle = '#e9a85d';
     context.font = '10px "DM Mono", monospace';
-    context.fillText('C A N D L E   R U N', canvas.width / 2, 239);
+    context.fillText(state === 'intro' ? 'LEVEL 1 · TUTORIAL' : 'C A N D L E   R U N', canvas.width / 2, 239);
     context.fillStyle = '#f0efea';
     context.font = '600 38px Manrope, sans-serif';
     context.fillText(title, canvas.width / 2, 291);
@@ -595,8 +563,10 @@
     if (state === 'intro') {
       context.fillStyle = 'rgba(210, 213, 217, 0.63)';
       context.font = '10px "DM Mono", monospace';
-      context.fillText('WASD / ARROWS TO MOVE', canvas.width / 2, 413);
-      context.fillText('HOLD SHIFT TO RUN', canvas.width / 2, 431);
+      context.fillText('MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT', canvas.width / 2, 411);
+      context.fillText('CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU', canvas.width / 2, 435);
+      context.fillText('FUEL DRAINS OVER TIME — COLLECT FLAMES TO REFILL', canvas.width / 2, 459);
+      context.fillText('FIND BOTH FLAMES, THEN FOLLOW THE LIGHT TO THE EXIT', canvas.width / 2, 483);
     }
     context.textAlign = 'left';
   }
@@ -640,9 +610,9 @@
     drawHud();
 
     if (state === 'intro') {
-      drawOverlay('The Hollow', 'Five lost flames. One way out.', 'PRESS ENTER OR CLICK TO BEGIN');
+      drawOverlay('The Candle Path', 'A quiet maze to learn the light.', 'PRESS ENTER OR CLICK TO BEGIN');
     } else if (state === 'won') {
-      drawOverlay('You made it.', 'The little light brought you home.', 'PRESS ENTER OR CLICK TO RUN AGAIN');
+      drawOverlay('Level 1 Complete!', 'You found both flames and reached the exit.', 'PRESS ENTER OR CLICK TO PLAY AGAIN');
     } else if (state === 'lost') {
       drawOverlay('The candle went out.', 'The maze has swallowed the light.', 'PRESS ENTER OR CLICK TO TRY AGAIN');
     }
