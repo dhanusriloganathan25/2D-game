@@ -20,7 +20,7 @@
     },
     2: {
       title: 'The Deep Hollow',
-      description: 'Shifting stone gates guard four flames in the dark.',
+      description: 'Stone corridors shift in both directions around four lost flames.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -35,9 +35,10 @@
     }
   };
   const SHIFTING_WALL_CONFIGS = [
-    { column: 7, row: 6, phase: 0 },
-    { column: 15, row: 6, phase: 5.7 },
-    { column: 17, row: 10, phase: 2.8 }
+    { column: 7, row: 6, axis: 'x', phase: 0 },
+    { column: 15, row: 6, axis: 'x', phase: 5.7 },
+    { column: 17, row: 10, axis: 'x', phase: 2.8 },
+    { column: 21, row: 3, axis: 'y', phase: 4.1 }
   ];
   const SHIFTING_WALL_HOLD_OPEN = 1.7;
   const SHIFTING_WALL_SLIDE = 1.1;
@@ -234,12 +235,14 @@
       SHIFTING_WALL_CONFIGS.forEach((config) => {
         const centerX = (config.column + 0.5) * TILE;
         const centerY = (config.row + 0.5) * TILE;
+        const offset = getShiftingWallOffset(config.phase);
         shiftingWalls.push({
           centerX,
           centerY,
+          axis: config.axis,
           clock: config.phase,
-          x: centerX + getShiftingWallOffset(config.phase),
-          y: centerY,
+          x: centerX + (config.axis === 'x' ? offset : 0),
+          y: centerY + (config.axis === 'y' ? offset : 0),
           width: TILE,
           height: TILE
         });
@@ -288,13 +291,14 @@
     };
   }
 
-  function getShiftingWallBounds(wall, x) {
-    const centerX = x === undefined ? wall.x : x;
+  function getShiftingWallBounds(wall, position) {
+    const centerX = position ? position.x : wall.x;
+    const centerY = position ? position.y : wall.y;
     return {
       left: centerX - wall.width / 2,
       right: centerX + wall.width / 2,
-      top: wall.y - wall.height / 2,
-      bottom: wall.y + wall.height / 2
+      top: centerY - wall.height / 2,
+      bottom: centerY + wall.height / 2
     };
   }
 
@@ -385,19 +389,24 @@
   function updateShiftingWalls(delta) {
     shiftingWalls.forEach((wall) => {
       const nextClock = (wall.clock + delta) % SHIFTING_WALL_CYCLE;
-      const nextX = wall.centerX + getShiftingWallOffset(nextClock);
+      const offset = getShiftingWallOffset(nextClock);
+      const nextPosition = {
+        x: wall.centerX + (wall.axis === 'x' ? offset : 0),
+        y: wall.centerY + (wall.axis === 'y' ? offset : 0)
+      };
       const currentBounds = getShiftingWallBounds(wall);
-      const nextBounds = getShiftingWallBounds(wall, nextX);
+      const nextBounds = getShiftingWallBounds(wall, nextPosition);
       const sweptBounds = {
         left: Math.min(currentBounds.left, nextBounds.left),
         right: Math.max(currentBounds.right, nextBounds.right),
-        top: currentBounds.top,
-        bottom: currentBounds.bottom
+        top: Math.min(currentBounds.top, nextBounds.top),
+        bottom: Math.max(currentBounds.bottom, nextBounds.bottom)
       };
 
       if (rectanglesOverlap(sweptBounds, getPlayerBounds(player.x, player.y))) return;
       wall.clock = nextClock;
-      wall.x = nextX;
+      wall.x = nextPosition.x;
+      wall.y = nextPosition.y;
     });
   }
 
@@ -483,10 +492,17 @@
       context.strokeStyle = `rgba(111, 208, 198, ${pulse * 0.55})`;
       context.lineWidth = 2;
       context.beginPath();
-      context.moveTo(left + 3, top + 5);
-      context.lineTo(left + TILE - 3, top + 5);
-      context.moveTo(left + 3, top + TILE - 5);
-      context.lineTo(left + TILE - 3, top + TILE - 5);
+      if (wall.axis === 'x') {
+        context.moveTo(left + 3, top + 5);
+        context.lineTo(left + TILE - 3, top + 5);
+        context.moveTo(left + 3, top + TILE - 5);
+        context.lineTo(left + TILE - 3, top + TILE - 5);
+      } else {
+        context.moveTo(left + 5, top + 3);
+        context.lineTo(left + 5, top + TILE - 3);
+        context.moveTo(left + TILE - 5, top + 3);
+        context.lineTo(left + TILE - 5, top + TILE - 3);
+      }
       context.stroke();
 
       const x = wall.x - wall.width / 2;
@@ -843,7 +859,7 @@
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
-            'STONE WALLS SLIDE ON A CYCLE — WAIT FOR SAFE GAPS',
+            'STONE WALL SECTIONS SHIFT BOTH WAYS — WAIT FOR SAFE GAPS',
             'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
