@@ -16,6 +16,24 @@
   const victoryRestartButton = document.getElementById('victory-restart-button');
   const levelLabel = document.getElementById('level-label');
   const environmentLabel = document.getElementById('environment-label');
+  const statusPanel = document.getElementById('status-panel');
+  const fuelLabel = document.getElementById('fuel-label');
+  const fuelTimeLabel = document.getElementById('fuel-time');
+  const fuelBar = document.getElementById('fuel-bar');
+  const fuelMeter = document.getElementById('fuel-meter');
+  const flameCountLabel = document.getElementById('flame-count');
+  const flameIndicators = document.getElementById('flame-indicators');
+  const timerPanel = document.getElementById('timer-panel');
+  const timerLabel = document.getElementById('timer-label');
+  const timerValueLabel = document.getElementById('timer-value');
+  const statusDetails = document.getElementById('status-details');
+  const lightStatusLabel = document.getElementById('light-status');
+  const statusDetailOne = document.getElementById('status-detail-one');
+  const statusDetailTwo = document.getElementById('status-detail-two');
+  const statusWarning = document.getElementById('status-warning');
+  const gameMessage = document.getElementById('game-message');
+  const levelGuidance = document.getElementById('level-guidance');
+  const exitStatus = document.getElementById('exit-status');
 
   const TILE = 40;
   const COLUMNS = 24;
@@ -1601,13 +1619,6 @@
     const levelThree = currentLevel === 3;
     const levelFour = currentLevel === 4;
     const advancedLevel = currentLevel >= 2;
-    const hudHeight = levelTwo ? 96 : (levelThree || levelFour) ? 108 : 62;
-    context.fillStyle = 'rgba(7, 9, 13, 0.78)';
-    context.fillRect(22, 48, 274, hudHeight);
-    context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
-    context.strokeRect(22.5, 48.5, 273, hudHeight - 1);
-    context.font = '10px "DM Mono", monospace';
-    context.textAlign = 'left';
     const fuelRatio = candleFuel / maxCandleFuel;
     const lowFuelThreshold = levelThree
       ? LEVEL_THREE_LOW_FUEL_WARNING_SECONDS
@@ -1621,168 +1632,117 @@
     const fuelWarningColor = candleFuel <= criticalFuelThreshold
       ? `rgba(238, 120, 103, ${warningPulse})`
       : `rgba(240, 140, 98, ${warningPulse})`;
-    context.fillStyle = lowFuel ? fuelWarningColor : '#a4a8ae';
-    context.fillText(lowFuel ? 'LOW CANDLE FUEL' : 'CANDLE FUEL', 34, 64);
-    context.textAlign = 'right';
-    context.fillStyle = advancedLevel && candleFuel <= criticalFuelThreshold
+    const fuelTextColor = advancedLevel && candleFuel <= criticalFuelThreshold
       ? '#ee7867'
       : lowFuel ? '#f08c62' : fuelRatio <= 0.2 ? '#ee7867' : '#e1a15b';
-    context.font = '11px "DM Mono", monospace';
-    context.fillText(fuelTime, 284, 64);
 
-    const barX = 34;
-    const barY = 72;
-    const barWidth = 250;
-    context.fillStyle = 'rgba(217, 221, 226, 0.12)';
-    context.fillRect(barX, barY, barWidth, 7);
-    if (fuelRatio > 0) {
-      const fuelGradient = context.createLinearGradient(barX, barY, barX + barWidth, barY);
-      fuelGradient.addColorStop(0, lowFuel || fuelRatio <= 0.2 ? '#d95f51' : '#d58a48');
-      fuelGradient.addColorStop(1, lowFuel || fuelRatio <= 0.2 ? '#f08c62' : '#f5cb79');
-      context.fillStyle = fuelGradient;
-      context.fillRect(barX, barY, barWidth * fuelRatio, 7);
-    }
-
-    context.textAlign = 'left';
-    context.fillStyle = '#a4a8ae';
-    context.font = '9px "DM Mono", monospace';
-    context.fillText(`FLAMES ${collectedCount}/${flameCount}`, 34, 98);
-    for (let index = 0; index < flameCount; index += 1) {
-      const x = 178 + index * 19;
-      context.beginPath();
-      context.arc(x, 95, 4, 0, Math.PI * 2);
-      context.fillStyle = index < collectedCount ? '#e9a85d' : 'rgba(211, 215, 221, 0.16)';
-      context.fill();
-      if (index < collectedCount) {
-        context.beginPath();
-        context.arc(x, 95, 7, 0, Math.PI * 2);
-        context.fillStyle = 'rgba(233, 168, 93, 0.12)';
-        context.fill();
+    setHudText(fuelLabel, lowFuel ? 'LOW CANDLE FUEL' : 'CANDLE FUEL');
+    fuelLabel.style.color = lowFuel ? fuelWarningColor : '#a4a8ae';
+    setHudText(fuelTimeLabel, fuelTime);
+    fuelTimeLabel.style.color = fuelTextColor;
+    fuelMeter.style.width = `${Math.max(0, Math.min(1, fuelRatio)) * 100}%`;
+    fuelMeter.style.background = `linear-gradient(90deg, ${
+      lowFuel || fuelRatio <= 0.2 ? '#d95f51' : '#d58a48'
+    }, ${lowFuel || fuelRatio <= 0.2 ? '#f08c62' : '#f5cb79'})`;
+    fuelBar.setAttribute('aria-valuemax', String(maxCandleFuel));
+    fuelBar.setAttribute('aria-valuenow', String(Math.floor(candleFuel)));
+    fuelBar.setAttribute('aria-valuetext', `${fuelTime} remaining`);
+    setHudText(flameCountLabel, `FLAMES ${collectedCount}/${flameCount}`);
+    if (flameIndicators.childElementCount !== flameCount) {
+      flameIndicators.replaceChildren();
+      for (let index = 0; index < flameCount; index += 1) {
+        const indicator = document.createElement('span');
+        indicator.className = 'flame-indicator';
+        flameIndicators.appendChild(indicator);
       }
     }
-
-    if (levelTwo) {
-      context.textAlign = 'left';
-      context.font = '9px "DM Mono", monospace';
-      context.fillStyle = '#a4a8ae';
-      context.fillText('MAZE TIMER', 34, 128);
-      context.textAlign = 'right';
-      context.font = '12px "DM Mono", monospace';
-      const timerIsLow = levelTimeRemaining <= 20;
-      context.fillStyle = timerIsLow && Math.floor(elapsed * 4) % 2 === 0
-        ? '#f08c62'
-        : timerIsLow ? '#ee7867' : '#f0d39a';
-      context.fillText(formatTime(levelTimeRemaining), 284, 128);
-    }
-
-    if (levelFour) {
-      const timerIsLow = levelTimeRemaining <= 20;
-      const timerIsCritical = levelTimeRemaining <= 10;
-      context.fillStyle = 'rgba(7, 9, 13, 0.82)';
-      context.fillRect(792, 48, 146, 44);
-      context.strokeStyle = timerIsLow
-        ? 'rgba(238, 120, 103, 0.38)'
-        : 'rgba(219, 211, 195, 0.12)';
-      context.strokeRect(792.5, 48.5, 145, 43);
-      context.textAlign = 'left';
-      context.font = '9px "DM Mono", monospace';
-      context.fillStyle = timerIsLow ? '#f08c62' : '#a4a8ae';
-      context.fillText('CRUCIBLE DEADLINE', 804, 64);
-      context.textAlign = 'right';
-      context.font = '13px "DM Mono", monospace';
-      context.fillStyle = timerIsCritical && Math.floor(elapsed * 5) % 2 === 0
-        ? '#f08c62'
-        : timerIsCritical ? '#ee7867' : timerIsLow ? '#f0b37b' : '#f0d39a';
-      context.fillText(formatTime(levelTimeRemaining), 926, 82);
+    for (let index = 0; index < flameCount; index += 1) {
+      flameIndicators.children[index].classList.toggle('is-collected', index < collectedCount);
     }
 
     if (levelThree || levelFour) {
       const lightStatus = candleFuel <= criticalFuelThreshold
         ? 'LIGHT: CRITICAL'
         : lowFuel ? 'LIGHT: SHRINKING' : 'LIGHT: STEADY';
-      context.textAlign = 'left';
-      context.font = '9px "DM Mono", monospace';
-      context.fillStyle = candleFuel <= criticalFuelThreshold
+      const completedSections = timedSectionCompleted.filter(Boolean).length;
+      const activeSection = activeTimedSectionIndex >= 0
+        ? LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex]
+        : null;
+      statusDetails.hidden = false;
+      setHudText(lightStatusLabel, lightStatus);
+      lightStatusLabel.style.color = candleFuel <= criticalFuelThreshold
         ? '#ee7867'
         : lowFuel ? '#f08c62' : levelFour ? '#e5a078' : '#bcabd0';
-      context.fillText(lightStatus, 34, 120);
-      context.textAlign = 'right';
-      context.fillStyle = levelFour ? '#e5a078' : '#c1afcf';
       if (levelThree) {
-        context.fillText(
-          checkpoint.flameIndex > 0
-            ? `RESPAWN · FLAME ${checkpoint.flameIndex}/${flameCount}`
-            : 'RESPAWN · START',
-          284,
-          120
-        );
-
-        const completedSections = timedSectionCompleted.filter(Boolean).length;
-        const activeSection = activeTimedSectionIndex >= 0
-          ? LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex]
-          : null;
-        const sectionUrgent = activeSection && timedSectionRemaining <= 4;
-        context.textAlign = 'left';
-        context.fillStyle = sectionUrgent && Math.floor(elapsed * 6) % 2 === 0
-          ? '#ee7867'
-          : sectionUrgent ? '#f08c62' : '#c1afcf';
-        context.fillText(
-          activeSection ? `${activeSection.name} · CROSS GATE` : `SIGIL TRIALS ${completedSections}/${LEVEL_THREE_TIMED_SECTIONS.length}`,
-          34,
-          140
-        );
-        context.textAlign = 'right';
-        context.fillStyle = sectionUrgent ? '#ee7867' : '#f0d39a';
-        context.fillText(
-          activeSection ? formatTime(timedSectionRemaining) : 'STEP ON AMETHYST MARK',
-          284,
-          140
-        );
+        setHudText(statusDetailOne, checkpoint.flameIndex > 0
+          ? `RESPAWN · FLAME ${checkpoint.flameIndex}/${flameCount}`
+          : 'RESPAWN · START');
+        setHudText(statusDetailTwo, activeSection
+          ? `${activeSection.name} · CROSS GATE`
+          : `SIGIL TRIALS ${completedSections}/${LEVEL_THREE_TIMED_SECTIONS.length} · STEP ON AMETHYST MARK`);
       } else {
-        context.fillText('SHUTTERS SHIFT', 284, 120);
-        context.textAlign = 'left';
-        context.fillStyle = '#e5a078';
-        context.fillText('FOUNDRY SECTORS · 4', 34, 140);
-        context.textAlign = 'right';
-        context.fillText('SIX FLAMES TO UNSEAL EXIT', 284, 140);
+        setHudText(statusDetailOne, 'SHUTTERS SHIFT · FOUNDRY SECTORS · 4');
+        setHudText(statusDetailTwo, 'SIX FLAMES TO UNSEAL EXIT');
       }
+    } else {
+      statusDetails.hidden = true;
+      setHudText(lightStatusLabel, '');
+      setHudText(statusDetailOne, '');
+      setHudText(statusDetailTwo, '');
     }
 
-    if (lowFuel && state === 'playing') {
-      context.textAlign = 'center';
-      context.font = '10px "DM Mono", monospace';
-      context.fillStyle = candleFuel <= criticalFuelThreshold ? '#ee7867' : '#f0b37b';
-      context.fillText(
-        candleFuel <= criticalFuelThreshold ? 'CANDLE FADING · FIND A FLAME' : 'LOW CANDLE · FIND A FLAME',
-        canvas.width / 2,
-        42
-      );
+    const timedTrial = levelThree && activeTimedSectionIndex >= 0;
+    const hasTimer = levelTwo || levelFour || timedTrial;
+    statusPanel.classList.toggle('has-timer', hasTimer);
+    timerPanel.hidden = !hasTimer;
+    if (hasTimer) {
+      const timerValue = timedTrial ? timedSectionRemaining : levelTimeRemaining;
+      const timerIsLow = timedTrial ? timerValue <= 4 : timerValue <= 20;
+      const timerIsCritical = levelFour && timerValue <= 10;
+      const timerIsPulsing = timerIsCritical || timedTrial && timerIsLow
+        ? Math.floor(elapsed * 6) % 2 === 0
+        : levelTwo && timerIsLow && Math.floor(elapsed * 4) % 2 === 0;
+      timerPanel.classList.toggle('is-low', timerIsLow);
+      timerPanel.classList.toggle('is-critical', timerIsCritical);
+      setHudText(timerLabel, levelFour ? 'CRUCIBLE DEADLINE' : timedTrial ? 'SIGIL TRIAL' : 'MAZE TIMER');
+      timerLabel.style.color = timerIsLow ? '#f08c62' : '#a4a8ae';
+      setHudText(timerValueLabel, formatTime(timerValue));
+      timerValueLabel.style.color = timerIsPulsing
+        ? '#f08c62'
+        : timerIsCritical || timedTrial && timerIsLow
+          ? '#ee7867'
+          : timerIsLow ? '#f0b37b' : '#f0d39a';
+    } else {
+      timerPanel.classList.remove('is-low', 'is-critical');
     }
 
-    context.textAlign = 'right';
-    context.font = '9px "DM Mono", monospace';
-    context.fillStyle = collectedCount === flameCount ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
-    context.fillText(collectedCount === flameCount ? 'EXIT UNSEALED' : 'EXIT SEALED', 938, canvas.height - 16);
-    if (currentLevel === 2) {
-      context.textAlign = 'left';
-      context.fillStyle = 'rgba(130, 202, 195, 0.82)';
-      context.fillText('PATROL WISPS + SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
-    } else if (levelThree) {
-      context.textAlign = 'left';
-      context.fillStyle = 'rgba(194, 154, 216, 0.82)';
-      context.fillText('SLIDING SIGILS + VEILED SHADES · TIME YOUR PASSAGE', 22, canvas.height - 16);
-    } else if (levelFour) {
-      context.textAlign = 'left';
-      context.fillStyle = 'rgba(237, 135, 85, 0.84)';
-      context.fillText('STAGGERED SHUTTERS · LOOPING + SWEEPING FURNACE WISPS', 22, canvas.height - 16);
-    }
-    if (message && elapsed < messageUntil) {
-      context.textAlign = 'center';
-      context.font = '10px "DM Mono", monospace';
-      context.fillStyle = '#f3d09e';
-      context.fillText(message, canvas.width / 2, levelThree || levelFour ? 170 : lowFuel ? 61 : 42);
-    }
-    context.textAlign = 'left';
+    const warningVisible = lowFuel && state === 'playing';
+    statusWarning.hidden = !warningVisible;
+    setHudText(statusWarning, warningVisible
+      ? candleFuel <= criticalFuelThreshold
+        ? 'CANDLE FADING · FIND A FLAME'
+        : 'LOW CANDLE · FIND A FLAME'
+      : '');
+    statusWarning.style.opacity = warningVisible ? String(warningPulse) : '';
+
+    const messageVisible = Boolean(message && elapsed < messageUntil);
+    gameMessage.hidden = !messageVisible;
+    setHudText(gameMessage, messageVisible ? message : '');
+
+    setHudText(levelGuidance, currentLevel === 2
+      ? 'PATROL WISPS + SHIFTING WALLS · WATCH FOR GAPS'
+      : levelThree
+        ? 'SLIDING SIGILS + VEILED SHADES · TIME YOUR PASSAGE'
+        : levelFour
+          ? 'STAGGERED SHUTTERS · LOOPING + SWEEPING FURNACE WISPS'
+          : '');
+    const exitUnsealed = collectedCount === flameCount;
+    setHudText(exitStatus, exitUnsealed ? 'EXIT UNSEALED' : 'EXIT SEALED');
+    exitStatus.classList.toggle('is-unsealed', exitUnsealed);
+  }
+
+  function setHudText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
   }
 
   function formatTime(seconds) {

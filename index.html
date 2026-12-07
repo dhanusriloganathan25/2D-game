@@ -40,6 +40,47 @@
         </div>
       </div>
 
+      <section id="status-panel" class="status-panel" aria-label="Game status">
+        <div class="status-primary">
+          <div class="status-fuel">
+            <div class="status-fuel-heading">
+              <span id="fuel-label">CANDLE FUEL</span>
+              <strong id="fuel-time">00:00</strong>
+            </div>
+            <div
+              id="fuel-bar"
+              class="status-fuel-bar"
+              role="progressbar"
+              aria-label="Candle fuel"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span id="fuel-meter"></span>
+            </div>
+            <div class="status-flames">
+              <span id="flame-count">FLAMES 0/0</span>
+              <span id="flame-indicators" class="flame-indicators" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div id="timer-panel" class="status-timer" hidden>
+            <span id="timer-label">MAZE TIMER</span>
+            <strong id="timer-value">00:00</strong>
+          </div>
+        </div>
+        <div id="status-details" class="status-details" hidden>
+          <span id="light-status"></span>
+          <span id="status-detail-one"></span>
+          <span id="status-detail-two"></span>
+        </div>
+        <p id="status-warning" class="status-warning" hidden></p>
+        <p id="game-message" class="game-message" hidden></p>
+        <div class="status-footer">
+          <span id="level-guidance"></span>
+          <span id="exit-status">EXIT SEALED</span>
+        </div>
+      </section>
+
       <div class="canvas-frame">
         <canvas id="game-canvas" width="960" height="600" aria-label="Candle Run maze. Use WASD or arrow keys and hold Shift to run. Carry the candle, manage its fuel, collect flames to refill, avoid the shifting stone gates and patrolling wisps in Level 2, and navigate Level 3's looping shades, sliding gates, and two 13-second sigil trials. Level 3 candlelight dims with fuel; its flames refill the candle and set respawn checkpoints. Level 4 is the Cinder Crucible, a dark maze of four connected sectors, hidden ashways, five staggered shutters, and furnace wisps that loop, sweep, and turn through narrow routes. Level 4 begins with 11 seconds of fuel, gains up to 2 seconds per flame, and has shrinking flickering light with warnings at 7 and 2 seconds. A separate 90-second deadline expires while all six flames and the exit remain to be found. Press Escape to pause and open the main menu; use the header sound button to toggle sound effects.">
           Your browser does not support the HTML canvas element.
