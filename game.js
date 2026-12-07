@@ -20,7 +20,7 @@
     },
     2: {
       title: 'The Deep Hollow',
-      description: 'Loops, dead ends, and four flames to find.',
+      description: 'Shifting stone gates guard four flames in the dark.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -34,6 +34,16 @@
       flameFuelBonus: 20
     }
   };
+  const SHIFTING_WALL_CONFIGS = [
+    { column: 7, row: 6, phase: 0 },
+    { column: 15, row: 6, phase: 5.7 },
+    { column: 17, row: 10, phase: 2.8 }
+  ];
+  const SHIFTING_WALL_HOLD_OPEN = 1.7;
+  const SHIFTING_WALL_SLIDE = 1.1;
+  const SHIFTING_WALL_HOLD_CLOSED = 1.8;
+  const SHIFTING_WALL_CYCLE = SHIFTING_WALL_HOLD_OPEN * 2 +
+    SHIFTING_WALL_SLIDE * 4 + SHIFTING_WALL_HOLD_CLOSED * 2;
   const SPRITE_FRAME_WIDTH = 40;
   const SPRITE_FRAME_HEIGHT = 48;
   const SPRITE_FRAME_COUNT = 10;
@@ -53,6 +63,7 @@
   characterSpriteSheet.height = SPRITE_FRAME_HEIGHT;
   const maze = Array.from({ length: ROWS }, () => Array(COLUMNS).fill(1));
   const flames = [];
+  const shiftingWalls = [];
   const exit = { x: 0, y: 0 };
   const player = {
     x: 2 * TILE,
@@ -175,6 +186,31 @@
     loopWalls.slice(0, 10).forEach(({ column, row }) => carve(column, row));
   }
 
+  function getShiftingWallOffset(clock) {
+    let phase = ((clock % SHIFTING_WALL_CYCLE) + SHIFTING_WALL_CYCLE) % SHIFTING_WALL_CYCLE;
+    if (phase < SHIFTING_WALL_HOLD_OPEN) return -TILE;
+    phase -= SHIFTING_WALL_HOLD_OPEN;
+
+    if (phase < SHIFTING_WALL_SLIDE) return -TILE + (phase / SHIFTING_WALL_SLIDE) * TILE;
+    phase -= SHIFTING_WALL_SLIDE;
+
+    if (phase < SHIFTING_WALL_HOLD_CLOSED) return 0;
+    phase -= SHIFTING_WALL_HOLD_CLOSED;
+
+    if (phase < SHIFTING_WALL_SLIDE) return (phase / SHIFTING_WALL_SLIDE) * TILE;
+    phase -= SHIFTING_WALL_SLIDE;
+
+    if (phase < SHIFTING_WALL_HOLD_OPEN) return TILE;
+    phase -= SHIFTING_WALL_HOLD_OPEN;
+
+    if (phase < SHIFTING_WALL_SLIDE) return TILE - (phase / SHIFTING_WALL_SLIDE) * TILE;
+    phase -= SHIFTING_WALL_SLIDE;
+
+    if (phase < SHIFTING_WALL_HOLD_CLOSED) return 0;
+    phase -= SHIFTING_WALL_HOLD_CLOSED;
+    return -(phase / SHIFTING_WALL_SLIDE) * TILE;
+  }
+
   function loadLevel(levelNumber) {
     const level = LEVELS[levelNumber];
     currentLevel = levelNumber;
@@ -193,6 +229,22 @@
         collected: false
       });
     });
+    shiftingWalls.length = 0;
+    if (levelNumber === 2) {
+      SHIFTING_WALL_CONFIGS.forEach((config) => {
+        const centerX = (config.column + 0.5) * TILE;
+        const centerY = (config.row + 0.5) * TILE;
+        shiftingWalls.push({
+          centerX,
+          centerY,
+          clock: config.phase,
+          x: centerX + getShiftingWallOffset(config.phase),
+          y: centerY,
+          width: TILE,
+          height: TILE
+        });
+      });
+    }
     exit.x = level.exit.x;
     exit.y = level.exit.y;
     player.x = level.start.x;
@@ -227,6 +279,32 @@
     return maze[row][column] === 1;
   }
 
+  function getPlayerBounds(x, y) {
+    return {
+      left: x - HITBOX_HALF_WIDTH,
+      right: x + HITBOX_HALF_WIDTH,
+      top: y + HITBOX_OFFSET_Y - HITBOX_HALF_HEIGHT,
+      bottom: y + HITBOX_OFFSET_Y + HITBOX_HALF_HEIGHT
+    };
+  }
+
+  function getShiftingWallBounds(wall, x) {
+    const centerX = x === undefined ? wall.x : x;
+    return {
+      left: centerX - wall.width / 2,
+      right: centerX + wall.width / 2,
+      top: wall.y - wall.height / 2,
+      bottom: wall.y + wall.height / 2
+    };
+  }
+
+  function rectanglesOverlap(first, second) {
+    return first.left < second.right &&
+      first.right > second.left &&
+      first.top < second.bottom &&
+      first.bottom > second.top;
+  }
+
   function canOccupy(x, y) {
     if (
       x - SPRITE_WIDTH / 2 < 0 ||
@@ -235,10 +313,8 @@
       y + SPRITE_HEIGHT / 2 > canvas.height
     ) return false;
 
-    const left = x - HITBOX_HALF_WIDTH;
-    const right = x + HITBOX_HALF_WIDTH;
-    const top = y + HITBOX_OFFSET_Y - HITBOX_HALF_HEIGHT;
-    const bottom = y + HITBOX_OFFSET_Y + HITBOX_HALF_HEIGHT;
+    const playerBounds = getPlayerBounds(x, y);
+    const { left, right, top, bottom } = playerBounds;
     const minColumn = Math.floor(left / TILE);
     const maxColumn = Math.floor(right / TILE);
     const minRow = Math.floor(top / TILE);
@@ -254,6 +330,9 @@
         ) return false;
       }
     }
+    if (shiftingWalls.some((wall) =>
+      rectanglesOverlap(playerBounds, getShiftingWallBounds(wall))
+    )) return false;
     return true;
   }
 
@@ -303,9 +382,29 @@
     moveAlongAxis(vertical * speed * delta, 'y');
   }
 
+  function updateShiftingWalls(delta) {
+    shiftingWalls.forEach((wall) => {
+      const nextClock = (wall.clock + delta) % SHIFTING_WALL_CYCLE;
+      const nextX = wall.centerX + getShiftingWallOffset(nextClock);
+      const currentBounds = getShiftingWallBounds(wall);
+      const nextBounds = getShiftingWallBounds(wall, nextX);
+      const sweptBounds = {
+        left: Math.min(currentBounds.left, nextBounds.left),
+        right: Math.max(currentBounds.right, nextBounds.right),
+        top: currentBounds.top,
+        bottom: currentBounds.bottom
+      };
+
+      if (rectanglesOverlap(sweptBounds, getPlayerBounds(player.x, player.y))) return;
+      wall.clock = nextClock;
+      wall.x = nextX;
+    });
+  }
+
   function update(delta) {
     elapsed += delta;
     candleFuel = Math.max(0, candleFuel - delta);
+    updateShiftingWalls(delta);
     movePlayer(delta);
 
     flames.forEach((flame) => {
@@ -372,6 +471,51 @@
       context.fillStyle = levelTwo ? 'rgba(139, 202, 197, 0.2)' : 'rgba(202, 205, 211, 0.15)';
       context.fillRect(x + 9 + (row % 3) * 5, y + 14 + (column % 2) * 7, 2, 2);
     }
+  }
+
+  function drawShiftingWalls(time) {
+    shiftingWalls.forEach((wall) => {
+      const left = wall.centerX - TILE / 2;
+      const top = wall.centerY - TILE / 2;
+      const pulse = 0.55 + Math.sin(time * 3 + wall.centerY) * 0.15;
+
+      context.save();
+      context.strokeStyle = `rgba(111, 208, 198, ${pulse * 0.55})`;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(left + 3, top + 5);
+      context.lineTo(left + TILE - 3, top + 5);
+      context.moveTo(left + 3, top + TILE - 5);
+      context.lineTo(left + TILE - 3, top + TILE - 5);
+      context.stroke();
+
+      const x = wall.x - wall.width / 2;
+      const y = wall.y - wall.height / 2;
+      const gradient = context.createLinearGradient(x, y, x + wall.width, y + wall.height);
+      gradient.addColorStop(0, '#506a6c');
+      gradient.addColorStop(0.52, '#354b50');
+      gradient.addColorStop(1, '#24373e');
+      context.shadowColor = 'rgba(102, 210, 199, 0.42)';
+      context.shadowBlur = 9;
+      context.fillStyle = gradient;
+      context.fillRect(x, y, wall.width, wall.height);
+      context.shadowBlur = 0;
+      context.strokeStyle = 'rgba(154, 231, 216, 0.78)';
+      context.lineWidth = 1.5;
+      context.strokeRect(x + 2.5, y + 2.5, wall.width - 5, wall.height - 5);
+      context.fillStyle = 'rgba(177, 231, 215, 0.45)';
+      context.fillRect(x + 6, y + 6, wall.width - 12, 2);
+      context.fillStyle = 'rgba(6, 18, 22, 0.5)';
+      context.fillRect(x + 6, y + wall.height - 8, wall.width - 12, 2);
+      context.strokeStyle = 'rgba(166, 225, 210, 0.45)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(x + wall.width / 2, y + 10);
+      context.lineTo(x + wall.width / 2 - 5, y + wall.height / 2);
+      context.lineTo(x + wall.width / 2 + 4, y + wall.height - 10);
+      context.stroke();
+      context.restore();
+    });
   }
 
   function drawFlame(x, y, time, scale) {
@@ -643,6 +787,11 @@
     context.font = '9px "DM Mono", monospace';
     context.fillStyle = collectedCount === flameCount ? '#9ed3aa' : 'rgba(206, 208, 212, 0.55)';
     context.fillText(collectedCount === flameCount ? 'EXIT UNSEALED' : 'EXIT SEALED', 938, canvas.height - 16);
+    if (currentLevel === 2) {
+      context.textAlign = 'left';
+      context.fillStyle = 'rgba(130, 202, 195, 0.82)';
+      context.fillText('SHIFTING WALLS · WATCH FOR GAPS', 22, canvas.height - 16);
+    }
     if (message && elapsed < messageUntil) {
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
@@ -694,6 +843,7 @@
             'MOVE: WASD / ARROW KEYS  ·  RUN: HOLD SHIFT',
             'CARRY YOUR CANDLE — ITS LIGHT FOLLOWS YOU',
             'FUEL DRAINS OVER TIME — COLLECT FOUR FLAMES TO REFILL',
+            'STONE WALLS SLIDE ON A CYCLE — WAIT FOR SAFE GAPS',
             'WATCH FOR LOOPS AND DEAD ENDS ON THE WAY TO THE EXIT'
           ];
       instructions.forEach((instruction, index) => {
@@ -734,6 +884,7 @@
     context.fillStyle = darkness;
     context.fillRect(0, 0, canvas.width, canvas.height);
 
+    drawShiftingWalls(time);
     drawExit(time);
     flames.forEach((flame) => {
       if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
