@@ -37,7 +37,7 @@
     },
     3: {
       title: 'The Veil Archives',
-      description: 'Plan fuel-smart routes between five flame checkpoints.',
+      description: 'Plan fuel-smart routes between flame checkpoints and two 13-second sigil gates.',
       start: { x: 2 * TILE, y: 11.5 * TILE },
       exit: { x: 22.5 * TILE, y: 1.5 * TILE },
       flames: [
@@ -82,6 +82,10 @@
       radius: 11,
       loop: true
     }
+  ];
+  const LEVEL_THREE_TIMED_SECTIONS = [
+    { name: 'SIGIL I', trigger: { column: 12, row: 3 }, destination: { column: 9, row: 3 }, duration: 13 },
+    { name: 'SIGIL II', trigger: { column: 19, row: 5 }, destination: { column: 17, row: 5 }, duration: 13 }
   ];
   const PATROL_RADIUS = 9;
   const SHIFTING_WALL_HOLD_OPEN = 1.7;
@@ -142,6 +146,9 @@
   let elapsed = 0;
   let collectedCount = 0;
   let flameCount = 0;
+  const timedSectionCompleted = [];
+  let activeTimedSectionIndex = -1;
+  let timedSectionRemaining = 0;
   let maxCandleFuel = 0;
   let startingCandleFuel = 0;
   let flameFuelBonus = 0;
@@ -375,6 +382,13 @@
             throw new Error(`Level 3 moving wall route crosses a maze wall at ${config.column}, ${config.row}.`);
           }
         });
+        LEVEL_THREE_TIMED_SECTIONS.forEach((section) => {
+          [section.trigger, section.destination].forEach((cell) => {
+            if (isWall(cell.column, cell.row)) {
+              throw new Error(`Level 3 timed section route crosses a maze wall at ${cell.column}, ${cell.row}.`);
+            }
+          });
+        });
       }
       wallConfigs.forEach((config) => {
         const centerX = (config.column + 0.5) * TILE;
@@ -400,6 +414,12 @@
     checkpoint.x = player.x;
     checkpoint.y = player.y;
     checkpoint.flameIndex = 0;
+    timedSectionCompleted.length = 0;
+    if (levelNumber === 3) {
+      LEVEL_THREE_TIMED_SECTIONS.forEach(() => timedSectionCompleted.push(false));
+    }
+    activeTimedSectionIndex = -1;
+    timedSectionRemaining = 0;
     player.moving = false;
     player.running = false;
     player.facingLeft = false;
@@ -429,20 +449,22 @@
     }
   }
 
-  function respawnAtCheckpoint() {
+  function respawnAtCheckpoint(reason) {
     player.x = checkpoint.x;
     player.y = checkpoint.y;
     player.moving = false;
     player.running = false;
     player.facingLeft = false;
+    activeTimedSectionIndex = -1;
+    timedSectionRemaining = 0;
     candleFuel = checkpoint.flameIndex > 0
       ? LEVEL_THREE_CHECKPOINT_FUEL
       : startingCandleFuel;
     state = 'playing';
     keysDown.clear();
-    message = checkpoint.flameIndex > 0
+    message = reason || (checkpoint.flameIndex > 0
       ? `CHECKPOINT · FLAME ${checkpoint.flameIndex}/${flameCount}`
-      : 'ARCHIVE ENTRANCE · CANDLE RESTORED';
+      : 'ARCHIVE ENTRANCE · CANDLE RESTORED');
     messageUntil = elapsed + 2.5;
   }
 
@@ -628,6 +650,44 @@
     });
   }
 
+  function isAtMazeCell(cell) {
+    const centerX = (cell.column + 0.5) * TILE;
+    const centerY = (cell.row + 0.5) * TILE;
+    return Math.hypot(player.x - centerX, player.y - centerY) < TILE * 0.42;
+  }
+
+  function updateTimedSections(delta) {
+    if (activeTimedSectionIndex >= 0) {
+      const section = LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex];
+      if (isAtMazeCell(section.destination)) {
+        timedSectionCompleted[activeTimedSectionIndex] = true;
+        activeTimedSectionIndex = -1;
+        timedSectionRemaining = 0;
+        message = `${section.name} CLEARED`;
+        messageUntil = elapsed + 1.8;
+        return false;
+      }
+
+      timedSectionRemaining = Math.max(0, timedSectionRemaining - delta);
+      if (timedSectionRemaining <= 0) {
+        respawnAtCheckpoint(`${section.name} EXPIRED · CHECKPOINT`);
+        return true;
+      }
+      return false;
+    }
+
+    const nextSectionIndex = LEVEL_THREE_TIMED_SECTIONS.findIndex((section, index) =>
+      !timedSectionCompleted[index] && isAtMazeCell(section.trigger)
+    );
+    if (nextSectionIndex >= 0) {
+      activeTimedSectionIndex = nextSectionIndex;
+      timedSectionRemaining = LEVEL_THREE_TIMED_SECTIONS[nextSectionIndex].duration;
+      message = `${LEVEL_THREE_TIMED_SECTIONS[nextSectionIndex].name} · CROSS THE GATE`;
+      messageUntil = elapsed + 1.8;
+    }
+    return false;
+  }
+
   function update(delta) {
     elapsed += delta;
     candleFuel = Math.max(0, candleFuel - delta);
@@ -676,6 +736,8 @@
       keysDown.clear();
       return;
     }
+
+    if (currentLevel === 3 && updateTimedSections(delta)) return;
 
     if (Math.hypot(player.x - exit.x, player.y - exit.y) < 24) {
       if (collectedCount === flameCount) {
@@ -850,6 +912,49 @@
       context.beginPath();
       context.arc(0, 0, 2.5, 0, Math.PI * 2);
       context.fill();
+      context.restore();
+    });
+  }
+
+  function drawTimedSectionMarkers(time) {
+    LEVEL_THREE_TIMED_SECTIONS.forEach((section, index) => {
+      const targetX = (section.destination.column + 0.5) * TILE;
+      const targetY = (section.destination.row + 0.5) * TILE;
+      context.save();
+
+      if (timedSectionCompleted[index]) {
+        context.fillStyle = 'rgba(147, 205, 166, 0.72)';
+        context.beginPath();
+        context.arc(targetX, targetY, 4, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+        return;
+      }
+
+      const triggerX = (section.trigger.column + 0.5) * TILE;
+      const triggerY = (section.trigger.row + 0.5) * TILE;
+      const pulse = 0.7 + Math.sin(time * 4 + index) * 0.18;
+      const active = activeTimedSectionIndex === index;
+      context.strokeStyle = active
+        ? `rgba(246, 190, 117, ${pulse})`
+        : `rgba(196, 159, 221, ${pulse * 0.8})`;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(triggerX, triggerY, 8 + pulse * 2, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = active
+        ? 'rgba(246, 190, 117, 0.2)'
+        : 'rgba(196, 159, 221, 0.16)';
+      context.fill();
+
+      context.strokeStyle = `rgba(221, 188, 239, ${pulse})`;
+      context.beginPath();
+      context.moveTo(targetX, targetY - 7);
+      context.lineTo(targetX + 7, targetY);
+      context.lineTo(targetX, targetY + 7);
+      context.lineTo(targetX - 7, targetY);
+      context.closePath();
+      context.stroke();
       context.restore();
     });
   }
@@ -1075,7 +1180,7 @@
     const levelTwo = currentLevel === 2;
     const levelThree = currentLevel === 3;
     const advancedLevel = currentLevel >= 2;
-    const hudHeight = levelTwo ? 96 : levelThree ? 84 : 62;
+    const hudHeight = levelTwo ? 96 : levelThree ? 108 : 62;
     context.fillStyle = 'rgba(7, 9, 13, 0.78)';
     context.fillRect(22, 48, 274, hudHeight);
     context.strokeStyle = 'rgba(219, 211, 195, 0.12)';
@@ -1168,6 +1273,28 @@
         284,
         120
       );
+
+      const completedSections = timedSectionCompleted.filter(Boolean).length;
+      const activeSection = activeTimedSectionIndex >= 0
+        ? LEVEL_THREE_TIMED_SECTIONS[activeTimedSectionIndex]
+        : null;
+      const sectionUrgent = activeSection && timedSectionRemaining <= 4;
+      context.textAlign = 'left';
+      context.fillStyle = sectionUrgent && Math.floor(elapsed * 6) % 2 === 0
+        ? '#ee7867'
+        : sectionUrgent ? '#f08c62' : '#c1afcf';
+      context.fillText(
+        activeSection ? `${activeSection.name} · CROSS GATE` : `SIGIL TRIALS ${completedSections}/${LEVEL_THREE_TIMED_SECTIONS.length}`,
+        34,
+        140
+      );
+      context.textAlign = 'right';
+      context.fillStyle = sectionUrgent ? '#ee7867' : '#f0d39a';
+      context.fillText(
+        activeSection ? formatTime(timedSectionRemaining) : 'STEP ON AMETHYST MARK',
+        284,
+        140
+      );
     }
 
     if (lowFuel && state === 'playing') {
@@ -1198,7 +1325,7 @@
       context.textAlign = 'center';
       context.font = '10px "DM Mono", monospace';
       context.fillStyle = '#f3d09e';
-      context.fillText(message, canvas.width / 2, levelThree ? 145 : lowFuel ? 61 : 42);
+      context.fillText(message, canvas.width / 2, levelThree ? 170 : lowFuel ? 61 : 42);
     }
     context.textAlign = 'left';
   }
@@ -1286,7 +1413,7 @@
             'SOME WALLS HIDE PASSAGES — LET YOUR LIGHT REVEAL THEM',
             'FOLLOW THE AMETHYST MARKS THROUGH SECRET SHORTCUTS',
             'ROAMING SHADES LOOP, SWEEP AND TURN THROUGH THE CORRIDORS',
-            'SLIDING STONE GATES OPEN AND CLOSE THE NARROW ROUTES',
+            'GATES SHIFT; AMETHYST SIGILS START 13-SECOND TRIALS',
             'LIGHT FADES AND REACH SHRINKS AS CANDLE FUEL RUNS LOW',
             'COLLECT EVERY FLAME TO UNSEAL THE EXIT'
           ];
@@ -1346,6 +1473,7 @@
       flames.forEach((flame) => {
         if (!flame.collected) drawFlame(flame.x, flame.y, time, 1);
       });
+      drawTimedSectionMarkers(time);
       drawLevelThreeDarkness(lightRadius, fuelRatio, lightFlicker);
     } else {
       const advancedLightFade = advancedLevel ? 1 - lightIntensity : 0;
